@@ -1,0 +1,2038 @@
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MindFlow — Creador de Mapas Mentales</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          boxShadow: {
+            'soft': '0 4px 20px -2px rgba(0, 0, 0, 0.08)',
+            'floating': '0 10px 30px -5px rgba(0, 0, 0, 0.15)',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Patrón de cuadrícula adaptativo */
+    .canvas-grid-light {
+      background-color: #f8fafc;
+      background-image: radial-gradient(#cbd5e1 1.15px, transparent 1.15px);
+      background-size: 24px 24px;
+    }
+    .canvas-grid-dark {
+      background-color: #0f172a;
+      background-image: radial-gradient(#334155 1.15px, transparent 1.15px);
+      background-size: 24px 24px;
+    }
+    .canvas-plain-light {
+      background-color: #f8fafc;
+    }
+    .canvas-plain-dark {
+      background-color: #0f172a;
+    }
+
+    /* Transiciones suaves para los nodos */
+    .mind-node {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      transition: box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+      cursor: grab;
+      z-index: 10;
+    }
+    .mind-node:active {
+      cursor: grabbing;
+    }
+    .mind-node.is-dragging {
+      z-index: 50;
+      transition: none;
+    }
+    .mind-node.is-selected {
+      z-index: 30;
+    }
+
+    /* Formas de nodo */
+    .shape-rounded {
+      border-radius: 14px;
+    }
+    .shape-pill {
+      border-radius: 9999px;
+    }
+    .shape-ellipse {
+      border-radius: 50%;
+      padding-left: 1.5rem !important;
+      padding-right: 1.5rem !important;
+      padding-top: 1rem !important;
+      padding-bottom: 1rem !important;
+    }
+    .shape-underline {
+      border-radius: 6px 6px 0 0;
+      border-top: none !important;
+      border-left: none !important;
+      border-right: none !important;
+      border-bottom-width: 3px !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+    }
+
+    /* Scrollbar sutil */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.7);
+    }
+
+    /* Animación de entrada de modales y menús */
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.95) translateY(4px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="font-sans text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-900">
+
+  <!-- CONTENEDOR PRINCIPAL -->
+  <div id="app" class="relative w-full h-full flex flex-col overflow-hidden">
+
+    <!-- BARRA SUPERIOR MINIMALISTA -->
+    <header class="z-40 h-14 px-3 sm:px-4 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <!-- Izquierda: Logo + Selector de Mapas + Título Editable -->
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="btn-maps-drawer" title="Mis mapas mentales y plantillas" class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition shadow-sm shrink-0">
+          <i data-lucide="network" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">MindFlow</span>
+        </button>
+
+        <div class="h-5 w-[1px] bg-slate-200 dark:bg-slate-700 hidden sm:block"></div>
+
+        <!-- Título del mapa actual -->
+        <div class="flex items-center gap-1.5 min-w-0">
+          <input
+            id="map-title-input"
+            type="text"
+            value="Mapa Mental"
+            aria-label="Título del mapa mental"
+            class="bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 px-2 py-1 rounded-lg font-semibold text-sm sm:text-base text-slate-800 dark:text-slate-100 outline-none border border-transparent focus:border-indigo-500 transition truncate max-w-[140px] sm:max-w-[240px]"
+          />
+          <span id="save-indicator" class="text-[11px] text-slate-400 dark:text-slate-500 hidden md:inline-flex items-center gap-1 shrink-0">
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-500"></i> Guardado
+          </span>
+        </div>
+      </div>
+
+      <!-- Centro: Acciones rápidas (Deshacer, Rehacer, Auto-organizar) -->
+      <div class="flex items-center gap-1 bg-slate-100/80 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
+        <button id="btn-undo" title="Deshacer (Ctrl+Z)" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-35 disabled:pointer-events-none transition">
+          <i data-lucide="undo-2" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-redo" title="Rehacer (Ctrl+Y)" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-35 disabled:pointer-events-none transition">
+          <i data-lucide="redo-2" class="w-4 h-4"></i>
+        </button>
+
+        <div class="h-4 w-[1px] bg-slate-300 dark:bg-slate-600 mx-0.5"></div>
+
+        <!-- Menú Auto-organizar -->
+        <div class="relative">
+          <button id="btn-layout-menu" title="Auto-organizar disposición" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-500"></i>
+            <span class="hidden md:inline">Auto-organizar</span>
+            <i data-lucide="chevron-down" class="w-3 h-3 opacity-70"></i>
+          </button>
+          <div id="layout-dropdown" class="hidden absolute right-0 mt-2 w-52 bg-white dark:bg-slate-800 rounded-xl shadow-floating border border-slate-200 dark:border-slate-700 py-1.5 z-50 animate-pop">
+            <button data-layout="radial" class="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5">
+              <i data-lucide="orbit" class="w-4 h-4 text-indigo-500"></i>
+              <div>
+                <div class="font-semibold">Mapa Radial</div>
+                <div class="text-[11px] text-slate-400">Ramas a izquierda y derecha</div>
+              </div>
+            </button>
+            <button data-layout="horizontal" class="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5">
+              <i data-lucide="git-fork" class="w-4 h-4 text-emerald-500 -rotate-90"></i>
+              <div>
+                <div class="font-semibold">Árbol Horizontal</div>
+                <div class="text-[11px] text-slate-400">Flujo de izquierda a derecha</div>
+              </div>
+            </button>
+            <button data-layout="vertical" class="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5">
+              <i data-lucide="git-fork" class="w-4 h-4 text-amber-500"></i>
+              <div>
+                <div class="font-semibold">Organigrama Vertical</div>
+                <div class="text-[11px] text-slate-400">Jerarquía de arriba a abajo</div>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Derecha: Cuadrícula, Tema, Exportar, Ayuda -->
+      <div class="flex items-center gap-1 sm:gap-1.5">
+        <button id="btn-toggle-grid" title="Mostrar/Ocultar cuadrícula" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition hidden sm:flex">
+          <i data-lucide="grid" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-toggle-theme" title="Cambiar modo claro / oscuro" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition">
+          <i data-lucide="moon" id="theme-icon-dark" class="w-4 h-4 block dark:hidden"></i>
+          <i data-lucide="sun" id="theme-icon-light" class="w-4 h-4 hidden dark:block text-amber-400"></i>
+        </button>
+
+        <!-- Botón Exportar -->
+        <div class="relative">
+          <button id="btn-export-menu" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-semibold transition shadow-sm">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Exportar</span>
+          </button>
+          <div id="export-dropdown" class="hidden absolute right-0 mt-2 w-56 bg-white dark:bg-slate-800 rounded-xl shadow-floating border border-slate-200 dark:border-slate-700 py-1.5 z-50 animate-pop">
+            <button id="export-png" class="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5">
+              <i data-lucide="image" class="w-4 h-4 text-pink-500"></i>
+              <div>
+                <div class="font-semibold">Imagen PNG (Alta calidad)</div>
+                <div class="text-[11px] text-slate-400">Renderizado limpio del mapa</div>
+              </div>
+            </button>
+            <button id="export-markdown" class="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5">
+              <i data-lucide="file-text" class="w-4 h-4 text-sky-500"></i>
+              <div>
+                <div class="font-semibold">Esquema Markdown (.md)</div>
+                <div class="text-[11px] text-slate-400">Lista jerárquica con notas</div>
+              </div>
+            </button>
+            <button id="export-json" class="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5">
+              <i data-lucide="file-code-2" class="w-4 h-4 text-amber-500"></i>
+              <div>
+                <div class="font-semibold">Copia de seguridad (.json)</div>
+                <div class="text-[11px] text-slate-400">Guardar archivo editable</div>
+              </div>
+            </button>
+            <div class="my-1 border-t border-slate-100 dark:border-slate-700"></div>
+            <label class="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5 cursor-pointer">
+              <i data-lucide="upload" class="w-4 h-4 text-emerald-500"></i>
+              <div>
+                <div class="font-semibold">Importar archivo (.json)</div>
+                <div class="text-[11px] text-slate-400">Cargar mapa desde archivo</div>
+              </div>
+              <input type="file" id="import-json-input" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <button id="btn-help" title="Atajos de teclado y ayuda" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition">
+          <i data-lucide="keyboard" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- LIENZO INTERACTIVO INFINITO -->
+    <main id="viewport" class="relative flex-1 w-full h-full overflow-hidden canvas-grid-light cursor-grab active:cursor-grabbing touch-none">
+      <!-- Capa transformable (Pan & Zoom) -->
+      <div id="canvas-world" class="absolute top-0 left-0 origin-top-left will-change-transform">
+        <!-- SVG para las conexiones curvas Bézier -->
+        <svg id="connections-svg" class="overflow-visible pointer-events-none" style="width: 1px; height: 1px;"></svg>
+        <!-- Contenedor HTML para los nodos -->
+        <div id="nodes-container"></div>
+      </div>
+
+      <!-- BARRA DE HERRAMIENTAS CONTEXTUAL FLOTANTE (Al seleccionar un nodo) -->
+      <div id="contextual-toolbar" class="hidden fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-floating rounded-2xl px-2.5 py-1.5 flex items-center gap-1 sm:gap-1.5 max-w-[95vw] overflow-x-auto animate-pop">
+        <!-- Añadir Hijo -->
+        <button id="ctx-add-child" title="Añadir subtema (Tab)" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900 text-indigo-600 dark:text-indigo-300 text-xs font-semibold transition shrink-0">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          <span>Hijo</span>
+        </button>
+        <!-- Añadir Hermano -->
+        <button id="ctx-add-sibling" title="Añadir hermano (Enter)" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition shrink-0">
+          <i data-lucide="corner-down-right" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Hermano</span>
+        </button>
+
+        <div class="h-5 w-[1px] bg-slate-200 dark:bg-slate-700 shrink-0"></div>
+
+        <!-- Selector de Color -->
+        <div class="relative shrink-0">
+          <button id="ctx-color-btn" title="Color de rama" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-1 transition">
+            <span id="ctx-color-preview" class="w-4 h-4 rounded-full border border-black/10 shadow-inner bg-indigo-500"></span>
+            <i data-lucide="chevron-down" class="w-3 h-3 text-slate-400"></i>
+          </button>
+        </div>
+
+        <!-- Selector de Forma -->
+        <div class="relative shrink-0">
+          <button id="ctx-shape-btn" title="Forma del nodo" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-1 transition">
+            <i data-lucide="shapes" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Selector de Emoji / Icono -->
+        <div class="relative shrink-0">
+          <button id="ctx-emoji-btn" title="Añadir icono / emoji" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-1 transition">
+            <i data-lucide="smile-plus" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Notas del Nodo -->
+        <button id="ctx-notes-btn" title="Notas detalladas del nodo" class="relative p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shrink-0">
+          <i data-lucide="sticky-note" class="w-4 h-4"></i>
+          <span id="ctx-notes-dot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500"></span>
+        </button>
+
+        <!-- Colapsar / Expandir -->
+        <button id="ctx-collapse-btn" title="Colapsar / Expandir rama" class="hidden p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shrink-0">
+          <i data-lucide="fold-horizontal" class="w-4 h-4"></i>
+        </button>
+
+        <div class="h-5 w-[1px] bg-slate-200 dark:bg-slate-700 shrink-0"></div>
+
+        <!-- Eliminar Nodo -->
+        <button id="ctx-delete-btn" title="Eliminar nodo (Supr)" class="p-2 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400 transition shrink-0">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- POPOVERS FLOTANTES PARA COLOR, FORMA Y EMOJIS -->
+      <!-- Popover Colores -->
+      <div id="popover-colors" class="hidden fixed bottom-36 sm:bottom-20 left-1/2 -translate-x-1/2 z-40 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-floating rounded-2xl p-3 w-64 animate-pop">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Colores Vibrantes</div>
+        <div id="palette-vibrant" class="grid grid-cols-6 gap-2 mb-3"></div>
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Tonos Pasteles</div>
+        <div id="palette-pastel" class="grid grid-cols-6 gap-2"></div>
+      </div>
+
+      <!-- Popover Formas -->
+      <div id="popover-shapes" class="hidden fixed bottom-36 sm:bottom-20 left-1/2 -translate-x-1/2 z-40 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-floating rounded-2xl p-2.5 w-60 animate-pop">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-2 mb-1.5">Forma del Nodo</div>
+        <div class="grid grid-cols-2 gap-1.5 text-xs">
+          <button data-shape="rounded" class="shape-option flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700">
+            <span class="w-4 h-3 rounded border-2 border-current"></span> Redondeado
+          </button>
+          <button data-shape="pill" class="shape-option flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700">
+            <span class="w-4 h-3 rounded-full border-2 border-current"></span> Píldora
+          </button>
+          <button data-shape="underline" class="shape-option flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700">
+            <span class="w-4 h-3 border-b-2 border-current"></span> Subrayado
+          </button>
+          <button data-shape="ellipse" class="shape-option flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700">
+            <span class="w-4 h-3 rounded-[50%] border-2 border-current"></span> Elipse
+          </button>
+        </div>
+      </div>
+
+      <!-- Popover Emojis -->
+      <div id="popover-emojis" class="hidden fixed bottom-36 sm:bottom-20 left-1/2 -translate-x-1/2 z-40 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-floating rounded-2xl p-3 w-64 animate-pop">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Iconos Rápidos</span>
+          <button id="btn-clear-emoji" class="text-[11px] text-rose-500 hover:underline">Quitar</button>
+        </div>
+        <div id="emoji-grid" class="grid grid-cols-6 gap-1.5 text-lg"></div>
+      </div>
+
+      <!-- CONTROLES DE ZOOM Y VISTA (Esquina inferior derecha) -->
+      <div class="fixed bottom-4 right-4 z-30 flex items-center gap-1 bg-white/90 dark:bg-slate-800/90 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-soft rounded-xl p-1">
+        <button id="btn-zoom-out" title="Alejar (-)" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+          <i data-lucide="minus" class="w-4 h-4"></i>
+        </button>
+        <span id="zoom-level-text" class="text-xs font-semibold w-11 text-center text-slate-600 dark:text-slate-300">100%</span>
+        <button id="btn-zoom-in" title="Acercar (+)" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+        </button>
+        <div class="h-4 w-[1px] bg-slate-200 dark:bg-slate-700 mx-0.5"></div>
+        <button id="btn-center-view" title="Centrar en nodo principal" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+          <i data-lucide="crosshair" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-fit-screen" title="Ajustar mapa completo a pantalla" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+          <i data-lucide="maximize" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- PISTA RÁPIDA EN ESQUINA INFERIOR IZQUIERDA (Desktop) -->
+      <div class="hidden lg:flex fixed bottom-4 left-4 z-20 items-center gap-3 text-[11px] text-slate-400 dark:text-slate-500 bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm px-3 py-1.5 rounded-xl border border-slate-200/50 dark:border-slate-800/50 pointer-events-none">
+        <span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">Tab</kbd> Hijo</span>
+        <span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">Enter</kbd> Hermano</span>
+        <span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">Doble clic</kbd> Editar</span>
+      </div>
+    </main>
+
+    <!-- PANEL LATERAL DERECHO: NOTAS DEL NODO -->
+    <aside id="notes-drawer" class="fixed top-14 right-0 bottom-0 w-full sm:w-80 bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-floating z-40 transform translate-x-full transition-transform duration-200 flex flex-col">
+      <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2 min-w-0">
+          <i data-lucide="sticky-note" class="w-4 h-4 text-amber-500 shrink-0"></i>
+          <h3 class="font-semibold text-sm truncate" id="notes-drawer-title">Notas del nodo</h3>
+        </div>
+        <button id="btn-close-notes" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 flex-1 flex flex-col gap-2">
+        <label for="node-notes-textarea" class="text-xs text-slate-500 dark:text-slate-400">
+          Añade descripciones detalladas, enlaces o apuntes sin saturar el diagrama visual:
+        </label>
+        <textarea
+          id="node-notes-textarea"
+          placeholder="Escribe tus notas aquí..."
+          class="flex-1 w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-indigo-500 resize-none leading-relaxed"
+        ></textarea>
+      </div>
+    </aside>
+
+    <!-- PANEL LATERAL IZQUIERDO: GESTOR DE MAPAS Y PLANTILLAS -->
+    <div id="maps-modal-backdrop" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 transition-opacity">
+      <aside id="maps-drawer" class="w-full max-w-md h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col animate-pop">
+        <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <div class="p-1.5 rounded-lg bg-indigo-600 text-white">
+              <i data-lucide="network" class="w-4 h-4"></i>
+            </div>
+            <h2 class="font-bold text-base">Mis Mapas Mentales</h2>
+          </div>
+          <button id="btn-close-maps-drawer" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-4 space-y-6">
+          <!-- Sección Plantillas -->
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Crear desde Plantilla</h3>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button data-template="blank" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 bg-slate-50/50 dark:bg-slate-800/40 text-left transition group">
+                <div class="text-lg mb-1">✨</div>
+                <div class="font-semibold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400">Mapa en Blanco</div>
+                <div class="text-[11px] text-slate-400">Empieza desde cero</div>
+              </button>
+              <button data-template="project" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 bg-slate-50/50 dark:bg-slate-800/40 text-left transition group">
+                <div class="text-lg mb-1">🚀</div>
+                <div class="font-semibold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400">Planificación Proyecto</div>
+                <div class="text-[11px] text-slate-400">Objetivos, fases y equipo</div>
+              </button>
+              <button data-template="study" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 bg-slate-50/50 dark:bg-slate-800/40 text-left transition group">
+                <div class="text-lg mb-1">📚</div>
+                <div class="font-semibold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400">Apuntes de Estudio</div>
+                <div class="text-[11px] text-slate-400">Conceptos clave y repaso</div>
+              </button>
+              <button data-template="brainstorm" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 bg-slate-50/50 dark:bg-slate-800/40 text-left transition group">
+                <div class="text-lg mb-1">💡</div>
+                <div class="font-semibold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400">Lluvia de Ideas</div>
+                <div class="text-[11px] text-slate-400">Creatividad y soluciones</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Lista de Mapas Guardados -->
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Mapas Guardados</h3>
+              <span id="saved-maps-count" class="text-xs text-slate-400">0 mapas</span>
+            </div>
+            <div id="saved-maps-list" class="space-y-2"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- MODAL DE ATAJOS DE TECLADO Y AYUDA -->
+    <div id="help-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+      <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden animate-pop">
+        <div class="p-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="keyboard" class="w-5 h-5 text-indigo-500"></i>
+            <h3 class="font-bold text-base">Atajos de Teclado y Controles</h3>
+          </div>
+          <button id="btn-close-help" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div class="p-5 space-y-4 text-xs sm:text-sm max-h-[75vh] overflow-y-auto">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
+              <span>Crear nodo hijo</span>
+              <kbd class="px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs">Tab</kbd>
+            </div>
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
+              <span>Crear nodo hermano</span>
+              <kbd class="px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs">Enter</kbd>
+            </div>
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
+              <span>Editar texto</span>
+              <kbd class="px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs">F2 / Espacio</kbd>
+            </div>
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
+              <span>Eliminar nodo</span>
+              <kbd class="px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs">Supr</kbd>
+            </div>
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
+              <span>Deshacer / Rehacer</span>
+              <kbd class="px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs">Ctrl + Z / Y</kbd>
+            </div>
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
+              <span>Mover lienzo (Pan)</span>
+              <span class="text-slate-500 text-xs">Arrastrar fondo</span>
+            </div>
+          </div>
+          <div class="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 text-xs leading-relaxed">
+            <strong>Consejo:</strong> Puedes arrastrar cualquier nodo libremente por el lienzo para personalizar tu diseño, o pulsar <em>Auto-organizar</em> en la barra superior para alinear las ramas automáticamente.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- NOTIFICACIÓN TOAST FLOTANTE -->
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2"></div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * MINDFLOW — APLICACIÓN WEB DE MAPAS MENTALES
+     * Arquitectura: Estado centralizado + Renderizado híbrido SVG (Bézier) + DOM
+     * ============================================================================
+     */
+
+    // 1. CONSTANTES DE CONFIGURACIÓN Y PALETAS
+    const STORAGE_KEY = 'mindflow_maps_v1';
+    const ACTIVE_MAP_KEY = 'mindflow_active_map_id_v1';
+    const THEME_KEY = 'mindflow_theme_v1';
+
+    const VIBRANT_COLORS = [
+      '#6366f1', // Indigo
+      '#ec4899', // Rosa
+      '#10b981', // Esmeralda
+      '#f59e0b', // Ámbar
+      '#06b6d4', // Cian
+      '#8b5cf6', // Violeta
+      '#ef4444', // Rojo
+      '#3b82f6', // Azul
+      '#14b8a6', // Verde azulado
+      '#f97316', // Naranja
+      '#84cc16', // Lima
+      '#64748b'  // Pizarra
+    ];
+
+    const PASTEL_COLORS = [
+      '#a5b4fc', // Indigo pastel
+      '#f9a8d4', // Rosa pastel
+      '#6ee7b7', // Menta pastel
+      '#fcd34d', // Amarillo pastel
+      '#67e8f9', // Cian pastel
+      '#c4b5fd', // Lavanda pastel
+      '#fca5a5', // Coral pastel
+      '#93c5fd', // Cielo pastel
+      '#5eead4', // Turquesa pastel
+      '#fdba74', // Melocotón pastel
+      '#bef264', // Lima pastel
+      '#cbd5e1'  // Gris suave
+    ];
+
+    const QUICK_EMOJIS = [
+      '💡', '⭐', '📌', '✅', '⚠️', '🎯',
+      '📚', '🚀', '🔥', '🧠', '💬', '📅',
+      '💰', '🎨', '⚙️', '🔍', '❤️', '🏆'
+    ];
+
+    // 2. PLANTILLAS PREDEFINIDAS
+    function createTemplateData(type) {
+      const now = Date.now();
+      if (type === 'project') {
+        return {
+          id: 'map_' + now,
+          title: 'Planificación de Proyecto',
+          updatedAt: now,
+          nodes: {
+            'root': { id: 'root', parentId: null, text: 'Lanzamiento App Web', x: 0, y: 0, color: '#6366f1', shape: 'pill', emoji: '🚀', notes: 'Proyecto principal para el trimestre Q1.', collapsed: false },
+            'n1': { id: 'n1', parentId: 'root', text: 'Objetivos Clave', x: 260, y: -130, color: '#10b981', shape: 'rounded', emoji: '🎯', notes: 'Conseguir 1.000 usuarios activos en el primer mes.', collapsed: false },
+            'n1_1': { id: 'n1_1', parentId: 'n1', text: 'MVP Funcional', x: 510, y: -175, color: '#10b981', shape: 'rounded', emoji: '✅', notes: '', collapsed: false },
+            'n1_2': { id: 'n1_2', parentId: 'n1', text: 'Feedback Inicial', x: 510, y: -85, color: '#10b981', shape: 'rounded', emoji: '💬', notes: '', collapsed: false },
+            'n2': { id: 'n2', parentId: 'root', text: 'Fases de Desarrollo', x: 260, y: 120, color: '#f59e0b', shape: 'rounded', emoji: '⚙️', notes: '', collapsed: false },
+            'n2_1': { id: 'n2_1', parentId: 'n2', text: 'Diseño UI/UX', x: 510, y: 75, color: '#f59e0b', shape: 'rounded', emoji: '🎨', notes: '', collapsed: false },
+            'n2_2': { id: 'n2_2', parentId: 'n2', text: 'Pruebas QA', x: 510, y: 165, color: '#f59e0b', shape: 'rounded', emoji: '🔍', notes: '', collapsed: false },
+            'n3': { id: 'n3', parentId: 'root', text: 'Marketing y Difusión', x: -270, y: 0, color: '#ec4899', shape: 'rounded', emoji: '🔥', notes: 'Campaña en redes sociales y boletín.', collapsed: false },
+            'n3_1': { id: 'n3_1', parentId: 'n3', text: 'Landing Page', x: -510, y: -45, color: '#ec4899', shape: 'underline', emoji: '📌', notes: '', collapsed: false },
+            'n3_2': { id: 'n3_2', parentId: 'n3', text: 'Redes Sociales', x: -510, y: 45, color: '#ec4899', shape: 'underline', emoji: '⭐', notes: '', collapsed: false }
+          }
+        };
+      }
+
+      if (type === 'study') {
+        return {
+          id: 'map_' + now,
+          title: 'Apuntes de Estudio',
+          updatedAt: now,
+          nodes: {
+            'root': { id: 'root', parentId: null, text: 'Sistema Solar', x: 0, y: 0, color: '#3b82f6', shape: 'ellipse', emoji: '📚', notes: 'Resumen general de astronomía básica.', collapsed: false },
+            'n1': { id: 'n1', parentId: 'root', text: 'Planetas Rocosos', x: 260, y: -90, color: '#f97316', shape: 'rounded', emoji: '🔥', notes: 'Mercurio, Venus, Tierra y Marte.', collapsed: false },
+            'n1_1': { id: 'n1_1', parentId: 'n1', text: 'La Tierra (Vida)', x: 500, y: -130, color: '#f97316', shape: 'pill', emoji: '🌍', notes: '', collapsed: false },
+            'n1_2': { id: 'n1_2', parentId: 'n1', text: 'Marte (Planeta Rojo)', x: 500, y: -50, color: '#f97316', shape: 'pill', emoji: '📌', notes: '', collapsed: false },
+            'n2': { id: 'n2', parentId: 'root', text: 'Gigantes Gaseosos', x: 260, y: 90, color: '#8b5cf6', shape: 'rounded', emoji: '⭐', notes: 'Júpiter, Saturno, Urano y Neptuno.', collapsed: false },
+            'n3': { id: 'n3', parentId: 'root', text: 'Cuerpos Menores', x: -260, y: 0, color: '#06b6d4', shape: 'rounded', emoji: '🔍', notes: 'Asteroides, cometas y planetas enanos.', collapsed: false }
+          }
+        };
+      }
+
+      if (type === 'brainstorm') {
+        return {
+          id: 'map_' + now,
+          title: 'Lluvia de Ideas',
+          updatedAt: now,
+          nodes: {
+            'root': { id: 'root', parentId: null, text: 'Nuevas Ideas de Contenido', x: 0, y: 0, color: '#ec4899', shape: 'pill', emoji: '💡', notes: 'Sesión creativa semanal.', collapsed: false },
+            'n1': { id: 'n1', parentId: 'root', text: 'Tutoriales Prácticos', x: 250, y: -80, color: '#10b981', shape: 'rounded', emoji: '🎯', notes: '', collapsed: false },
+            'n2': { id: 'n2', parentId: 'root', text: 'Casos de Éxito', x: 250, y: 80, color: '#6366f1', shape: 'rounded', emoji: '🏆', notes: '', collapsed: false },
+            'n3': { id: 'n3', parentId: 'root', text: 'Tendencias 2026', x: -250, y: -80, color: '#f59e0b', shape: 'rounded', emoji: '🚀', notes: '', collapsed: false },
+            'n4': { id: 'n4', parentId: 'root', text: 'Preguntas Frecuentes', x: -250, y: 80, color: '#06b6d4', shape: 'rounded', emoji: '💬', notes: '', collapsed: false }
+          }
+        };
+      }
+
+      // Mapa en blanco por defecto
+      return {
+        id: 'map_' + now,
+        title: 'Nuevo Mapa Mental',
+        updatedAt: now,
+        nodes: {
+          'root': {
+            id: 'root',
+            parentId: null,
+            text: 'Idea Principal',
+            x: 0,
+            y: 0,
+            color: '#6366f1',
+            shape: 'pill',
+            emoji: '💡',
+            notes: '',
+            collapsed: false
+          }
+        }
+      };
+    }
+
+    // 3. ESTADO GLOBAL DE LA APLICACIÓN
+    const state = {
+      maps: {},            // Diccionario de mapas guardados { [id]: mapObject }
+      activeMapId: null,   // ID del mapa abierto actualmente
+      selectedNodeId: 'root',
+      editingNodeId: null,
+
+      // Transformación del lienzo (Pan y Zoom)
+      pan: { x: window.innerWidth / 2, y: window.innerHeight / 2 },
+      zoom: 1,
+      showGrid: true,
+      darkMode: false,
+
+      // Historial Deshacer / Rehacer
+      history: [],
+      historyIndex: -1,
+
+      // Interacción de arrastre
+      isPanning: false,
+      panStart: { x: 0, y: 0 },
+      draggingNodeId: null,
+      dragOffset: { x: 0, y: 0 },
+      dragMoved: false
+    };
+
+    // Referencias DOM frecuentes
+    const viewportEl = document.getElementById('viewport');
+    const worldEl = document.getElementById('canvas-world');
+    const svgEl = document.getElementById('connections-svg');
+    const nodesContainerEl = document.getElementById('nodes-container');
+    const ctxToolbarEl = document.getElementById('contextual-toolbar');
+
+    // 4. UTILIDADES GENERALES
+    function generateId() {
+      return 'node_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now().toString(36);
+    }
+
+    function getActiveMap() {
+      return state.maps[state.activeMapId];
+    }
+
+    function showToast(message, icon = 'check-circle') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'flex items-center gap-2 px-4 py-2 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shadow-floating animate-pop';
+      toast.innerHTML = `<i data-lucide="${icon}" class="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600"></i><span>${message}</span>`;
+      container.appendChild(toast);
+      lucide.createIcons({ root: toast });
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => toast.remove(), 200);
+      }, 2200);
+    }
+
+    // Determinar si un color hexadecimal es claro para ajustar contraste de texto
+    function isLightColor(hex) {
+      if (!hex || hex.length < 7) return false;
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      return luminance > 0.68;
+    }
+
+    // 5. PERSISTENCIA EN LOCALSTORAGE E HISTORIAL
+    function loadFromStorage() {
+      try {
+        const savedTheme = localStorage.getItem(THEME_KEY);
+        if (savedTheme === 'dark') {
+          state.darkMode = true;
+          document.documentElement.classList.add('dark');
+        }
+
+        const rawMaps = localStorage.getItem(STORAGE_KEY);
+        if (rawMaps) {
+          state.maps = JSON.parse(rawMaps);
+        }
+
+        const mapIds = Object.keys(state.maps);
+        if (mapIds.length === 0) {
+          const defaultMap = createTemplateData('project');
+          state.maps[defaultMap.id] = defaultMap;
+          state.activeMapId = defaultMap.id;
+          saveToStorage();
+        } else {
+          const savedActiveId = localStorage.getItem(ACTIVE_MAP_KEY);
+          state.activeMapId = (savedActiveId && state.maps[savedActiveId]) ? savedActiveId : mapIds[0];
+        }
+      } catch (e) {
+        console.error('Error al cargar localStorage:', e);
+        const fallback = createTemplateData('blank');
+        state.maps = { [fallback.id]: fallback };
+        state.activeMapId = fallback.id;
+      }
+    }
+
+    function saveToStorage() {
+      try {
+        const map = getActiveMap();
+        if (map) {
+          map.updatedAt = Date.now();
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.maps));
+        localStorage.setItem(ACTIVE_MAP_KEY, state.activeMapId);
+
+        const indicator = document.getElementById('save-indicator');
+        if (indicator) {
+          indicator.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-500"></i> Guardado`;
+          lucide.createIcons({ root: indicator });
+        }
+      } catch (e) {
+        console.error('Error guardando datos:', e);
+      }
+    }
+
+    function pushHistory() {
+      const map = getActiveMap();
+      if (!map) return;
+      const snapshot = JSON.stringify(map.nodes);
+      // Evitar duplicados consecutivos
+      if (state.historyIndex >= 0 && state.history[state.historyIndex] === snapshot) {
+        return;
+      }
+      state.history = state.history.slice(0, state.historyIndex + 1);
+      state.history.push(snapshot);
+      if (state.history.length > 40) state.history.shift();
+      state.historyIndex = state.history.length - 1;
+      updateUndoRedoButtons();
+      saveToStorage();
+    }
+
+    function undo() {
+      if (state.historyIndex <= 0) return;
+      state.historyIndex--;
+      const map = getActiveMap();
+      map.nodes = JSON.parse(state.history[state.historyIndex]);
+      if (!map.nodes[state.selectedNodeId]) {
+        state.selectedNodeId = 'root';
+      }
+      updateUndoRedoButtons();
+      saveToStorage();
+      renderAll();
+    }
+
+    function redo() {
+      if (state.historyIndex >= state.history.length - 1) return;
+      state.historyIndex++;
+      const map = getActiveMap();
+      map.nodes = JSON.parse(state.history[state.historyIndex]);
+      if (!map.nodes[state.selectedNodeId]) {
+        state.selectedNodeId = 'root';
+      }
+      updateUndoRedoButtons();
+      saveToStorage();
+      renderAll();
+    }
+
+    function updateUndoRedoButtons() {
+      document.getElementById('btn-undo').disabled = state.historyIndex <= 0;
+      document.getElementById('btn-redo').disabled = state.historyIndex >= state.history.length - 1;
+    }
+
+    // 6. OPERACIONES SOBRE EL ÁRBOL DE NODOS
+    function getChildren(nodeId, nodes = getActiveMap().nodes) {
+      return Object.values(nodes).filter(n => n.parentId === nodeId);
+    }
+
+    // Cuenta todos los descendientes ocultos debajo de un nodo
+    function countDescendants(nodeId, nodes = getActiveMap().nodes) {
+      const children = getChildren(nodeId, nodes);
+      let count = children.length;
+      for (const child of children) {
+        count += countDescendants(child.id, nodes);
+      }
+      return count;
+    }
+
+    // Determina qué nodos son visibles (ningún ancestro colapsado)
+    function getVisibleNodeIds() {
+      const nodes = getActiveMap().nodes;
+      const visible = new Set();
+
+      function traverse(nodeId) {
+        const node = nodes[nodeId];
+        if (!node) return;
+        visible.add(nodeId);
+        if (!node.collapsed) {
+          const children = getChildren(nodeId, nodes);
+          children.forEach(c => traverse(c.id));
+        }
+      }
+
+      traverse('root');
+      return visible;
+    }
+
+    function addChildNode(parentId) {
+      const map = getActiveMap();
+      const parent = map.nodes[parentId];
+      if (!parent) return;
+
+      // Expandir si estaba colapsado
+      parent.collapsed = false;
+
+      const siblings = getChildren(parentId);
+      // Heredar color del padre o asignar uno vibrante si el padre es la raíz
+      let branchColor = parent.color;
+      if (parent.id === 'root') {
+        branchColor = VIBRANT_COLORS[(siblings.length + 1) % VIBRANT_COLORS.length];
+      }
+
+      // Calcular posición inteligente para evitar superposición
+      let direction = 1;
+      if (parent.id === 'root') {
+        direction = siblings.length % 2 === 0 ? 1 : -1;
+      } else {
+        direction = parent.x >= 0 ? 1 : -1;
+      }
+
+      const offsetX = direction * 230;
+      const offsetY = siblings.length === 0 ? 0 : (siblings.length % 2 === 0 ? -75 * Math.ceil(siblings.length / 2) : 75 * Math.ceil(siblings.length / 2));
+
+      const newId = generateId();
+      map.nodes[newId] = {
+        id: newId,
+        parentId: parent.id,
+        text: 'Nuevo subtema',
+        x: parent.x + offsetX,
+        y: parent.y + offsetY,
+        color: branchColor,
+        shape: 'rounded',
+        emoji: '',
+        notes: '',
+        collapsed: false
+      };
+
+      state.selectedNodeId = newId;
+      pushHistory();
+      renderAll();
+      startEditingNode(newId);
+    }
+
+    function addSiblingNode(nodeId) {
+      const map = getActiveMap();
+      const current = map.nodes[nodeId];
+      if (!current) return;
+      if (!current.parentId) {
+        // Si es el nodo raíz, añadir un hijo en su lugar
+        addChildNode('root');
+        return;
+      }
+      addChildNode(current.parentId);
+    }
+
+    function deleteNode(nodeId) {
+      if (nodeId === 'root') {
+        showToast('No se puede eliminar el nodo central', 'alert-circle');
+        return;
+      }
+      const map = getActiveMap();
+      const target = map.nodes[nodeId];
+      if (!target) return;
+
+      const parentId = target.parentId || 'root';
+
+      // Eliminar recursivamente el subárbol
+      function removeSubtree(id) {
+        const children = getChildren(id, map.nodes);
+        children.forEach(c => removeSubtree(c.id));
+        delete map.nodes[id];
+      }
+
+      removeSubtree(nodeId);
+      state.selectedNodeId = parentId;
+      state.editingNodeId = null;
+      pushHistory();
+      renderAll();
+      showToast('Nodo eliminado', 'trash-2');
+    }
+
+    function toggleCollapse(nodeId) {
+      const map = getActiveMap();
+      const node = map.nodes[nodeId];
+      if (!node) return;
+      const children = getChildren(nodeId);
+      if (children.length === 0) return;
+
+      node.collapsed = !node.collapsed;
+      pushHistory();
+      renderAll();
+    }
+
+    // 7. ALGORITMOS DE AUTO-ORGANIZACIÓN (Radial, Horizontal, Vertical)
+    function autoOrganize(mode = 'radial') {
+      const map = getActiveMap();
+      const nodes = map.nodes;
+      const root = nodes['root'];
+      if (!root) return;
+
+      root.x = 0;
+      root.y = 0;
+
+      // Calcula la altura/anchura necesaria de cada subárbol
+      function getSubtreeWeight(nodeId) {
+        const node = nodes[nodeId];
+        if (!node || node.collapsed) return 1;
+        const children = getChildren(nodeId, nodes);
+        if (children.length === 0) return 1;
+        return children.reduce((acc, c) => acc + getSubtreeWeight(c.id), 0);
+      }
+
+      if (mode === 'radial') {
+        const topChildren = getChildren('root', nodes);
+        const rightGroup = [];
+        const leftGroup = [];
+        topChildren.forEach((child, idx) => {
+          if (idx % 2 === 0) rightGroup.push(child);
+          else leftGroup.push(child);
+        });
+
+        const layoutSide = (group, dir) => {
+          const vGap = 76;
+          const hGap = 240;
+          const totalWeight = group.reduce((s, n) => s + getSubtreeWeight(n.id), 0);
+          let currentY = -((totalWeight - 1) * vGap) / 2;
+
+          function placeBranch(node, depth, startY) {
+            const weight = getSubtreeWeight(node.id);
+            const span = (weight - 1) * vGap;
+            node.x = dir * depth * hGap;
+            node.y = startY + span / 2;
+
+            if (!node.collapsed) {
+              const children = getChildren(node.id, nodes);
+              let childY = startY;
+              children.forEach(c => {
+                const cWeight = getSubtreeWeight(c.id);
+                placeBranch(c, depth + 1, childY);
+                childY += cWeight * vGap;
+              });
+            }
+          }
+
+          group.forEach(branch => {
+            const w = getSubtreeWeight(branch.id);
+            placeBranch(branch, 1, currentY);
+            currentY += w * vGap;
+          });
+        };
+
+        layoutSide(rightGroup, 1);
+        layoutSide(leftGroup, -1);
+
+      } else if (mode === 'horizontal') {
+        const vGap = 74;
+        const hGap = 245;
+        const totalWeight = getSubtreeWeight('root');
+        const startY = -((totalWeight - 1) * vGap) / 2;
+
+        function placeHorizontal(node, depth, yCursor) {
+          const weight = getSubtreeWeight(node.id);
+          const span = (weight - 1) * vGap;
+          node.x = depth * hGap;
+          node.y = yCursor + span / 2;
+
+          if (!node.collapsed) {
+            const children = getChildren(node.id, nodes);
+            let childY = yCursor;
+            children.forEach(c => {
+              const cw = getSubtreeWeight(c.id);
+              placeHorizontal(c, depth + 1, childY);
+              childY += cw * vGap;
+            });
+          }
+        }
+        placeHorizontal(root, 0, startY);
+
+      } else if (mode === 'vertical') {
+        const hGap = 185;
+        const vGap = 135;
+        const totalWeight = getSubtreeWeight('root');
+        const startX = -((totalWeight - 1) * hGap) / 2;
+
+        function placeVertical(node, depth, xCursor) {
+          const weight = getSubtreeWeight(node.id);
+          const span = (weight - 1) * hGap;
+          node.x = xCursor + span / 2;
+          node.y = depth * vGap;
+
+          if (!node.collapsed) {
+            const children = getChildren(node.id, nodes);
+            let childX = xCursor;
+            children.forEach(c => {
+              const cw = getSubtreeWeight(c.id);
+              placeVertical(c, depth + 1, childX);
+              childX += cw * hGap;
+            });
+          }
+        }
+        placeVertical(root, 0, startX);
+      }
+
+      pushHistory();
+      renderAll();
+      fitToScreen();
+      showToast('Mapa auto-organizado', 'sparkles');
+    }
+
+    // 8. RENDERIZADO DEL LIENZO (NODOS Y CONEXIONES BÉZIER)
+    function updateTransform() {
+      worldEl.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
+      document.getElementById('zoom-level-text').textContent = `${Math.round(state.zoom * 100)}%`;
+    }
+
+    function renderConnections(visibleIds) {
+      const map = getActiveMap();
+      const nodes = map.nodes;
+      let pathsHtml = '';
+
+      visibleIds.forEach(id => {
+        const node = nodes[id];
+        if (!node || !node.parentId || !visibleIds.has(node.parentId)) return;
+        const parent = nodes[node.parentId];
+
+        const x1 = parent.x;
+        const y1 = parent.y;
+        const x2 = node.x;
+        const y2 = node.y;
+
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+
+        // Curva Bézier cúbica suave adaptada a la dirección dominante
+        let d = '';
+        if (Math.abs(dx) >= Math.abs(dy) * 0.7) {
+          const cpOffset = Math.abs(dx) * 0.5;
+          const cp1x = x1 + (dx >= 0 ? cpOffset : -cpOffset);
+          const cp2x = x2 - (dx >= 0 ? cpOffset : -cpOffset);
+          d = `M ${x1} ${y1} C ${cp1x} ${y1}, ${cp2x} ${y2}, ${x2} ${y2}`;
+        } else {
+          const cpOffset = Math.abs(dy) * 0.5;
+          const cp1y = y1 + (dy >= 0 ? cpOffset : -cpOffset);
+          const cp2y = y2 - (dy >= 0 ? cpOffset : -cpOffset);
+          d = `M ${x1} ${y1} C ${x1} ${cp1y}, ${x2} ${cp2y}, ${x2} ${y2}`;
+        }
+
+        const strokeWidth = parent.id === 'root' ? 3.2 : 2.2;
+        const strokeColor = node.color || '#6366f1';
+
+        pathsHtml += `<path d="${d}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linecap="round" opacity="0.88" />`;
+      });
+
+      svgEl.innerHTML = pathsHtml;
+    }
+
+    function renderNodes(visibleIds) {
+      const map = getActiveMap();
+      const nodes = map.nodes;
+      nodesContainerEl.innerHTML = '';
+
+      visibleIds.forEach(id => {
+        const node = nodes[id];
+        if (!node) return;
+
+        const isSelected = state.selectedNodeId === id;
+        const isRoot = id === 'root';
+        const isEditing = state.editingNodeId === id;
+        const children = getChildren(id, nodes);
+        const hasChildren = children.length > 0;
+        const hiddenCount = node.collapsed ? countDescendants(id, nodes) : 0;
+
+        const nodeEl = document.createElement('div');
+        nodeEl.dataset.id = id;
+        nodeEl.style.left = `${node.x}px`;
+        nodeEl.style.top = `${node.y}px`;
+
+        // Estilos según forma y jerarquía
+        const shapeClass = `shape-${node.shape || 'rounded'}`;
+        const sizeClass = isRoot
+          ? 'px-5 py-3 text-base font-bold min-w-[140px]'
+          : 'px-3.5 py-2 text-sm font-medium min-w-[100px]';
+
+        nodeEl.className = `mind-node group flex items-center justify-center gap-1.5 max-w-[260px] text-center select-none ${shapeClass} ${sizeClass} ${isSelected ? 'is-selected' : ''}`;
+
+        // Colores dinámicos
+        if (node.shape === 'underline') {
+          nodeEl.style.borderBottomColor = node.color;
+          nodeEl.style.color = state.darkMode ? '#f1f5f9' : '#1e293b';
+          if (isSelected) {
+            nodeEl.style.boxShadow = `0 6px 16px -4px ${node.color}55`;
+          }
+        } else if (isRoot) {
+          nodeEl.style.backgroundColor = node.color;
+          nodeEl.style.color = isLightColor(node.color) ? '#0f172a' : '#ffffff';
+          nodeEl.style.border = `2px solid ${node.color}`;
+          nodeEl.style.boxShadow = isSelected
+            ? `0 0 0 4px ${node.color}44, 0 12px 24px -6px rgba(0,0,0,0.25)`
+            : `0 8px 20px -4px ${node.color}55`;
+        } else {
+          nodeEl.style.backgroundColor = state.darkMode ? '#1e293b' : '#ffffff';
+          nodeEl.style.color = state.darkMode ? '#f8fafc' : '#1e293b';
+          nodeEl.style.border = `2px solid ${node.color}`;
+          nodeEl.style.boxShadow = isSelected
+            ? `0 0 0 3.5px ${node.color}44, 0 10px 20px -5px rgba(0,0,0,0.18)`
+            : '0 3px 10px rgba(0,0,0,0.06)';
+        }
+
+        // Contenido interno (Emoji + Texto o Input de edición)
+        if (node.emoji) {
+          const emojiSpan = document.createElement('span');
+          emojiSpan.className = 'text-base leading-none shrink-0';
+          emojiSpan.textContent = node.emoji;
+          nodeEl.appendChild(emojiSpan);
+        }
+
+        if (isEditing) {
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.value = node.text;
+          input.className = 'bg-transparent outline-none text-center w-full min-w-[90px] font-inherit text-inherit border-b border-current';
+          input.addEventListener('mousedown', e => e.stopPropagation());
+          input.addEventListener('touchstart', e => e.stopPropagation());
+          input.addEventListener('keydown', e => {
+            e.stopPropagation();
+            if (e.key === 'Enter') {
+              finishEditingNode(id, input.value);
+            } else if (e.key === 'Escape') {
+              state.editingNodeId = null;
+              renderAll();
+            }
+          });
+          input.addEventListener('blur', () => finishEditingNode(id, input.value));
+          nodeEl.appendChild(input);
+          setTimeout(() => {
+            input.focus();
+            input.select();
+          }, 10);
+        } else {
+          const textSpan = document.createElement('span');
+          textSpan.className = 'break-words leading-snug';
+          textSpan.textContent = node.text || 'Sin título';
+          nodeEl.appendChild(textSpan);
+        }
+
+        // Indicador de nota adjunta
+        if (node.notes && node.notes.trim().length > 0 && !isEditing) {
+          const noteBadge = document.createElement('span');
+          noteBadge.title = 'Este nodo tiene notas';
+          noteBadge.className = 'ml-0.5 text-[11px] opacity-80 shrink-0';
+          noteBadge.textContent = '📝';
+          nodeEl.appendChild(noteBadge);
+        }
+
+        // Botón rápido "+" para añadir hijo (visible al pasar ratón o seleccionar)
+        if (!isEditing) {
+          const addBtn = document.createElement('button');
+          addBtn.title = 'Añadir nodo hijo (Tab)';
+          addBtn.className = `absolute -right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shadow-md transition-opacity ${isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`;
+          addBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>`;
+          addBtn.addEventListener('mousedown', e => {
+            e.stopPropagation();
+            addChildNode(id);
+          });
+          addBtn.addEventListener('touchstart', e => {
+            e.stopPropagation();
+            addChildNode(id);
+          });
+          nodeEl.appendChild(addBtn);
+        }
+
+        // Indicador numérico de rama colapsada / Botón colapsar
+        if (hasChildren && !isEditing) {
+          const collapseBadge = document.createElement('button');
+          collapseBadge.title = node.collapsed ? `Expandir (${hiddenCount} ocultos)` : 'Colapsar rama';
+          collapseBadge.className = `absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-1.5 h-4 min-w-[18px] rounded-full text-[10px] font-bold flex items-center justify-center shadow-sm border transition ${
+            node.collapsed
+              ? 'bg-amber-500 text-white border-amber-600 opacity-100'
+              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600 opacity-0 group-hover:opacity-100'
+          }`;
+          collapseBadge.textContent = node.collapsed ? `+${hiddenCount}` : '−';
+          collapseBadge.addEventListener('mousedown', e => {
+            e.stopPropagation();
+            toggleCollapse(id);
+          });
+          collapseBadge.addEventListener('touchstart', e => {
+            e.stopPropagation();
+            toggleCollapse(id);
+          });
+          nodeEl.appendChild(collapseBadge);
+        }
+
+        // Eventos de ratón y táctiles en el nodo
+        nodeEl.addEventListener('mousedown', e => handleNodePointerDown(e, id));
+        nodeEl.addEventListener('touchstart', e => handleNodePointerDown(e, id), { passive: false });
+        nodeEl.addEventListener('dblclick', e => {
+          e.stopPropagation();
+          startEditingNode(id);
+        });
+
+        nodesContainerEl.appendChild(nodeEl);
+      });
+    }
+
+    function updateContextualToolbar() {
+      const map = getActiveMap();
+      const node = map && map.nodes[state.selectedNodeId];
+      if (!node) {
+        ctxToolbarEl.classList.add('hidden');
+        return;
+      }
+
+      ctxToolbarEl.classList.remove('hidden');
+      document.getElementById('ctx-color-preview').style.backgroundColor = node.color;
+
+      // Indicador de nota
+      const notesDot = document.getElementById('ctx-notes-dot');
+      if (node.notes && node.notes.trim().length > 0) {
+        notesDot.classList.remove('hidden');
+      } else {
+        notesDot.classList.add('hidden');
+      }
+
+      // Mostrar botón colapsar solo si tiene hijos
+      const collapseBtn = document.getElementById('ctx-collapse-btn');
+      const hasChildren = getChildren(node.id).length > 0;
+      if (hasChildren) {
+        collapseBtn.classList.remove('hidden');
+      } else {
+        collapseBtn.classList.add('hidden');
+      }
+
+      // Sincronizar panel de notas si está abierto
+      const notesDrawer = document.getElementById('notes-drawer');
+      if (!notesDrawer.classList.contains('translate-x-full')) {
+        document.getElementById('notes-drawer-title').textContent = `Notas: ${node.text}`;
+        const textarea = document.getElementById('node-notes-textarea');
+        if (document.activeElement !== textarea) {
+          textarea.value = node.notes || '';
+        }
+      }
+    }
+
+    function renderAll() {
+      const map = getActiveMap();
+      if (!map) return;
+
+      document.getElementById('map-title-input').value = map.title;
+      const visibleIds = getVisibleNodeIds();
+      renderConnections(visibleIds);
+      renderNodes(visibleIds);
+      updateContextualToolbar();
+      updateTransform();
+    }
+
+    // 9. EDICIÓN DIRECTA DE TEXTO DEL NODO
+    function startEditingNode(nodeId) {
+      state.selectedNodeId = nodeId;
+      state.editingNodeId = nodeId;
+      hidePopovers();
+      renderAll();
+    }
+
+    function finishEditingNode(nodeId, newText) {
+      const map = getActiveMap();
+      const node = map.nodes[nodeId];
+      if (!node) return;
+      const trimmed = newText.trim();
+      const changed = trimmed.length > 0 && trimmed !== node.text;
+      if (trimmed.length > 0) {
+        node.text = trimmed;
+      }
+      state.editingNodeId = null;
+      if (changed) {
+        pushHistory();
+      }
+      renderAll();
+    }
+
+    // 10. INTERACCIÓN DE ARRASTRE (NODOS Y LIENZO PAN/ZOOM)
+    function getClientPoint(e) {
+      if (e.touches && e.touches.length > 0) {
+        return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+      return { x: e.clientX, y: e.clientY };
+    }
+
+    function handleNodePointerDown(e, nodeId) {
+      if (state.editingNodeId === nodeId) return;
+      e.stopPropagation();
+
+      // Si estábamos editando otro nodo, guardar primero
+      if (state.editingNodeId && state.editingNodeId !== nodeId) {
+        const activeInput = nodesContainerEl.querySelector('input');
+        if (activeInput) finishEditingNode(state.editingNodeId, activeInput.value);
+      }
+
+      hidePopovers();
+      state.selectedNodeId = nodeId;
+      state.draggingNodeId = nodeId;
+      state.dragMoved = false;
+
+      const pt = getClientPoint(e);
+      const node = getActiveMap().nodes[nodeId];
+      // Convertir posición de pantalla a coordenadas del mundo
+      const worldX = (pt.x - state.pan.x) / state.zoom;
+      const worldY = (pt.y - state.pan.y) / state.zoom;
+      state.dragOffset = { x: worldX - node.x, y: worldY - node.y };
+
+      renderAll();
+      const nodeDom = nodesContainerEl.querySelector(`[data-id="${nodeId}"]`);
+      if (nodeDom) nodeDom.classList.add('is-dragging');
+    }
+
+    viewportEl.addEventListener('mousedown', e => {
+      if (e.target !== viewportEl && e.target !== worldEl && e.target !== svgEl) return;
+      hidePopovers();
+      if (state.editingNodeId) {
+        const activeInput = nodesContainerEl.querySelector('input');
+        if (activeInput) finishEditingNode(state.editingNodeId, activeInput.value);
+      }
+      state.isPanning = true;
+      state.panStart = { x: e.clientX - state.pan.x, y: e.clientY - state.pan.y };
+    });
+
+    viewportEl.addEventListener('touchstart', e => {
+      if (e.touches.length === 1 && (e.target === viewportEl || e.target === worldEl || e.target === svgEl)) {
+        hidePopovers();
+        state.isPanning = true;
+        state.panStart = { x: e.touches[0].clientX - state.pan.x, y: e.touches[0].clientY - state.pan.y };
+      }
+    }, { passive: true });
+
+    window.addEventListener('mousemove', handlePointerMove);
+    window.addEventListener('touchmove', handlePointerMove, { passive: false });
+
+    function handlePointerMove(e) {
+      if (state.draggingNodeId) {
+        if (e.cancelable) e.preventDefault();
+        const pt = getClientPoint(e);
+        const node = getActiveMap().nodes[state.draggingNodeId];
+        if (!node) return;
+
+        const newX = (pt.x - state.pan.x) / state.zoom - state.dragOffset.x;
+        const newY = (pt.y - state.pan.y) / state.zoom - state.dragOffset.y;
+
+        if (Math.abs(newX - node.x) > 2 || Math.abs(newY - node.y) > 2) {
+          state.dragMoved = true;
+        }
+
+        node.x = newX;
+        node.y = newY;
+
+        // Actualizar posición en vivo sin reconstruir todo el DOM
+        const nodeDom = nodesContainerEl.querySelector(`[data-id="${state.draggingNodeId}"]`);
+        if (nodeDom) {
+          nodeDom.style.left = `${node.x}px`;
+          nodeDom.style.top = `${node.y}px`;
+        }
+        renderConnections(getVisibleNodeIds());
+      } else if (state.isPanning) {
+        const pt = getClientPoint(e);
+        state.pan.x = pt.x - state.panStart.x;
+        state.pan.y = pt.y - state.panStart.y;
+        updateTransform();
+      }
+    }
+
+    window.addEventListener('mouseup', handlePointerUp);
+    window.addEventListener('touchend', handlePointerUp);
+
+    function handlePointerUp() {
+      if (state.draggingNodeId) {
+        const nodeDom = nodesContainerEl.querySelector(`[data-id="${state.draggingNodeId}"]`);
+        if (nodeDom) nodeDom.classList.remove('is-dragging');
+        if (state.dragMoved) {
+          pushHistory();
+        }
+        state.draggingNodeId = null;
+      }
+      state.isPanning = false;
+    }
+
+    // Zoom con rueda del ratón centrado en el cursor
+    viewportEl.addEventListener('wheel', e => {
+      e.preventDefault();
+      const zoomFactor = e.deltaY < 0 ? 1.09 : 0.91;
+      const newZoom = Math.min(2.4, Math.max(0.25, state.zoom * zoomFactor));
+
+      const rect = viewportEl.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      state.pan.x = mouseX - (mouseX - state.pan.x) * (newZoom / state.zoom);
+      state.pan.y = mouseY - (mouseY - state.pan.y) * (newZoom / state.zoom);
+      state.zoom = newZoom;
+      updateTransform();
+    }, { passive: false });
+
+    // Controles de Zoom y Vista
+    function zoomBy(factor) {
+      const centerX = viewportEl.clientWidth / 2;
+      const centerY = viewportEl.clientHeight / 2;
+      const newZoom = Math.min(2.4, Math.max(0.25, state.zoom * factor));
+      state.pan.x = centerX - (centerX - state.pan.x) * (newZoom / state.zoom);
+      state.pan.y = centerY - (centerY - state.pan.y) * (newZoom / state.zoom);
+      state.zoom = newZoom;
+      updateTransform();
+    }
+
+    function centerOnRoot() {
+      state.zoom = 1;
+      state.pan.x = viewportEl.clientWidth / 2;
+      state.pan.y = viewportEl.clientHeight / 2;
+      updateTransform();
+    }
+
+    function fitToScreen() {
+      const visibleIds = getVisibleNodeIds();
+      const nodes = getActiveMap().nodes;
+      if (visibleIds.size === 0) return;
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      visibleIds.forEach(id => {
+        const n = nodes[id];
+        if (!n) return;
+        minX = Math.min(minX, n.x - 130);
+        maxX = Math.max(maxX, n.x + 130);
+        minY = Math.min(minY, n.y - 60);
+        maxY = Math.max(maxY, n.y + 60);
+      });
+
+      const width = Math.max(300, maxX - minX);
+      const height = Math.max(200, maxY - minY);
+      const pad = 80;
+
+      const scaleX = (viewportEl.clientWidth - pad) / width;
+      const scaleY = (viewportEl.clientHeight - pad) / height;
+      state.zoom = Math.min(1.25, Math.max(0.3, Math.min(scaleX, scaleY)));
+
+      const midX = (minX + maxX) / 2;
+      const midY = (minY + maxY) / 2;
+      state.pan.x = viewportEl.clientWidth / 2 - midX * state.zoom;
+      state.pan.y = viewportEl.clientHeight / 2 - midY * state.zoom;
+      updateTransform();
+    }
+
+    // 11. EXPORTACIÓN (PNG ALTA CALIDAD, MARKDOWN, JSON)
+    function exportToPNG() {
+      const map = getActiveMap();
+      const visibleIds = getVisibleNodeIds();
+      const nodes = map.nodes;
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      visibleIds.forEach(id => {
+        const n = nodes[id];
+        minX = Math.min(minX, n.x - 160);
+        maxX = Math.max(maxX, n.x + 160);
+        minY = Math.min(minY, n.y - 70);
+        maxY = Math.max(maxY, n.y + 70);
+      });
+
+      const padding = 60;
+      const width = Math.max(600, maxX - minX + padding * 2);
+      const height = Math.max(400, maxY - minY + padding * 2);
+      const scale = 2; // Retina / Alta calidad
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width * scale;
+      canvas.height = height * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+
+      // Fondo según tema actual
+      ctx.fillStyle = state.darkMode ? '#0f172a' : '#f8fafc';
+      ctx.fillRect(0, 0, width, height);
+
+      const offsetX = -minX + padding;
+      const offsetY = -minY + padding;
+
+      // 1. Dibujar conexiones Bézier
+      visibleIds.forEach(id => {
+        const node = nodes[id];
+        if (!node.parentId || !visibleIds.has(node.parentId)) return;
+        const parent = nodes[node.parentId];
+
+        const x1 = parent.x + offsetX;
+        const y1 = parent.y + offsetY;
+        const x2 = node.x + offsetX;
+        const y2 = node.y + offsetY;
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        if (Math.abs(dx) >= Math.abs(dy) * 0.7) {
+          const cp = Math.abs(dx) * 0.5;
+          ctx.bezierCurveTo(x1 + (dx >= 0 ? cp : -cp), y1, x2 - (dx >= 0 ? cp : -cp), y2, x2, y2);
+        } else {
+          const cp = Math.abs(dy) * 0.5;
+          ctx.bezierCurveTo(x1, y1 + (dy >= 0 ? cp : -cp), x2, y2 - (dy >= 0 ? cp : -cp), x2, y2);
+        }
+        ctx.strokeStyle = node.color || '#6366f1';
+        ctx.lineWidth = parent.id === 'root' ? 3.5 : 2.5;
+        ctx.stroke();
+      });
+
+      // 2. Dibujar nodos
+      visibleIds.forEach(id => {
+        const node = nodes[id];
+        const isRoot = id === 'root';
+        const label = `${node.emoji ? node.emoji + ' ' : ''}${node.text}`;
+        ctx.font = isRoot ? 'bold 16px Inter, sans-serif' : '500 14px Inter, sans-serif';
+        const metrics = ctx.measureText(label);
+        const boxW = Math.max(isRoot ? 140 : 100, metrics.width + 36);
+        const boxH = isRoot ? 46 : 38;
+        const cx = node.x + offsetX;
+        const cy = node.y + offsetY;
+        const rx = cx - boxW / 2;
+        const ry = cy - boxH / 2;
+        const radius = node.shape === 'pill' ? boxH / 2 : (node.shape === 'ellipse' ? boxH / 2 : 12);
+
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, boxW, boxH, radius);
+
+        if (node.shape === 'underline') {
+          ctx.beginPath();
+          ctx.moveTo(rx, ry + boxH);
+          ctx.lineTo(rx + boxW, ry + boxH);
+          ctx.strokeStyle = node.color;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.fillStyle = state.darkMode ? '#f8fafc' : '#1e293b';
+        } else if (isRoot) {
+          ctx.fillStyle = node.color;
+          ctx.fill();
+          ctx.fillStyle = isLightColor(node.color) ? '#0f172a' : '#ffffff';
+        } else {
+          ctx.fillStyle = state.darkMode ? '#1e293b' : '#ffffff';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = node.color;
+          ctx.stroke();
+          ctx.fillStyle = state.darkMode ? '#f8fafc' : '#1e293b';
+        }
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, cx, cy);
+      });
+
+      // Descargar imagen
+      const link = document.createElement('a');
+      link.download = `${map.title.toLowerCase().replace(/\s+/g, '-')}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('Imagen PNG descargada', 'image');
+    }
+
+    function exportToMarkdown() {
+      const map = getActiveMap();
+      const nodes = map.nodes;
+      let md = `# ${map.title}\n\n`;
+
+      function buildMd(nodeId, depth) {
+        const node = nodes[nodeId];
+        if (!node) return;
+        const indent = '  '.repeat(depth);
+        const bullet = depth === 0 ? '##' : '-';
+        const prefix = depth === 0 ? '## ' : `${indent}${bullet} `;
+        const emoji = node.emoji ? `${node.emoji} ` : '';
+        md += `${prefix}${emoji}**${node.text}**\n`;
+        if (node.notes && node.notes.trim()) {
+          md += `${indent}  > ${node.notes.trim().replace(/\n/g, `\n${indent}  > `)}\n`;
+        }
+        const children = getChildren(nodeId, nodes);
+        children.forEach(c => buildMd(c.id, depth + 1));
+      }
+
+      buildMd('root', 0);
+      downloadTextFile(md, `${map.title.toLowerCase().replace(/\s+/g, '-')}.md`, 'text/markdown;charset=utf-8');
+      showToast('Esquema Markdown exportado', 'file-text');
+    }
+
+    function exportToJSON() {
+      const map = getActiveMap();
+      const jsonStr = JSON.stringify(map, null, 2);
+      downloadTextFile(jsonStr, `${map.title.toLowerCase().replace(/\s+/g, '-')}.json`, 'application/json');
+      showToast('Archivo JSON exportado', 'file-code-2');
+    }
+
+    function downloadTextFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // 12. GESTOR DE MAPAS GUARDADOS Y PLANTILLAS
+    function renderSavedMapsList() {
+      const listEl = document.getElementById('saved-maps-list');
+      const mapsArray = Object.values(state.maps).sort((a, b) => b.updatedAt - a.updatedAt);
+      document.getElementById('saved-maps-count').textContent = `${mapsArray.length} ${mapsArray.length === 1 ? 'mapa' : 'mapas'}`;
+
+      listEl.innerHTML = '';
+      mapsArray.forEach(m => {
+        const isCurrent = m.id === state.activeMapId;
+        const nodeCount = Object.keys(m.nodes).length;
+        const dateStr = new Date(m.updatedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+        const item = document.createElement('div');
+        item.className = `p-3 rounded-xl border flex items-center justify-between gap-2 transition cursor-pointer ${
+          isCurrent
+            ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/40'
+            : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+        }`;
+
+        item.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="font-semibold text-sm truncate">${m.title}</span>
+              ${isCurrent ? '<span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-indigo-600 text-white">Activo</span>' : ''}
+            </div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${nodeCount} nodos · ${dateStr}</div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button data-delete-map="${m.id}" title="Eliminar mapa" class="p-1.5 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-950 text-slate-400 hover:text-rose-600 transition">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `;
+
+        item.addEventListener('click', e => {
+          if (e.target.closest('[data-delete-map]')) return;
+          switchActiveMap(m.id);
+          document.getElementById('maps-modal-backdrop').classList.add('hidden');
+        });
+
+        const delBtn = item.querySelector('[data-delete-map]');
+        delBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          if (Object.keys(state.maps).length <= 1) {
+            showToast('Debe existir al menos un mapa', 'alert-circle');
+            return;
+          }
+          delete state.maps[m.id];
+          if (state.activeMapId === m.id) {
+            state.activeMapId = Object.keys(state.maps)[0];
+            switchActiveMap(state.activeMapId);
+          } else {
+            saveToStorage();
+          }
+          renderSavedMapsList();
+          showToast('Mapa eliminado', 'trash-2');
+        });
+
+        listEl.appendChild(item);
+      });
+      lucide.createIcons({ root: listEl });
+    }
+
+    function switchActiveMap(mapId) {
+      state.activeMapId = mapId;
+      state.selectedNodeId = 'root';
+      state.editingNodeId = null;
+      state.history = [JSON.stringify(getActiveMap().nodes)];
+      state.historyIndex = 0;
+      updateUndoRedoButtons();
+      saveToStorage();
+      renderAll();
+      fitToScreen();
+    }
+
+    // 13. INICIALIZACIÓN DE POPOVERS Y EVENTOS UI
+    function hidePopovers() {
+      document.getElementById('popover-colors').classList.add('hidden');
+      document.getElementById('popover-shapes').classList.add('hidden');
+      document.getElementById('popover-emojis').classList.add('hidden');
+      document.getElementById('layout-dropdown').classList.add('hidden');
+      document.getElementById('export-dropdown').classList.add('hidden');
+    }
+
+    function initPalettesAndEmojis() {
+      const vibrantContainer = document.getElementById('palette-vibrant');
+      const pastelContainer = document.getElementById('palette-pastel');
+      const emojiContainer = document.getElementById('emoji-grid');
+
+      const createColorBtn = color => {
+        const btn = document.createElement('button');
+        btn.className = 'w-7 h-7 rounded-full border border-black/15 hover:scale-110 transition shadow-xs';
+        btn.style.backgroundColor = color;
+        btn.addEventListener('click', () => {
+          const node = getActiveMap().nodes[state.selectedNodeId];
+          if (node) {
+            node.color = color;
+            pushHistory();
+            renderAll();
+          }
+          hidePopovers();
+        });
+        return btn;
+      };
+
+      VIBRANT_COLORS.forEach(c => vibrantContainer.appendChild(createColorBtn(c)));
+      PASTEL_COLORS.forEach(c => pastelContainer.appendChild(createColorBtn(c)));
+
+      QUICK_EMOJIS.forEach(emoji => {
+        const btn = document.createElement('button');
+        btn.className = 'p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition';
+        btn.textContent = emoji;
+        btn.addEventListener('click', () => {
+          const node = getActiveMap().nodes[state.selectedNodeId];
+          if (node) {
+            node.emoji = emoji;
+            pushHistory();
+            renderAll();
+          }
+          hidePopovers();
+        });
+        emojiContainer.appendChild(btn);
+      });
+    }
+
+    function bindEvents() {
+      // Título del mapa
+      const titleInput = document.getElementById('map-title-input');
+      titleInput.addEventListener('input', e => {
+        const map = getActiveMap();
+        if (map) {
+          map.title = e.target.value || 'Sin título';
+          saveToStorage();
+        }
+      });
+
+      // Deshacer / Rehacer
+      document.getElementById('btn-undo').addEventListener('click', undo);
+      document.getElementById('btn-redo').addEventListener('click', redo);
+
+      // Menú Auto-organizar
+      document.getElementById('btn-layout-menu').addEventListener('click', e => {
+        e.stopPropagation();
+        const dd = document.getElementById('layout-dropdown');
+        const wasHidden = dd.classList.contains('hidden');
+        hidePopovers();
+        if (wasHidden) dd.classList.remove('hidden');
+      });
+
+      document.querySelectorAll('[data-layout]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          autoOrganize(btn.dataset.layout);
+          hidePopovers();
+        });
+      });
+
+      // Cuadrícula y Tema
+      document.getElementById('btn-toggle-grid').addEventListener('click', () => {
+        state.showGrid = !state.showGrid;
+        updateCanvasBackground();
+      });
+
+      document.getElementById('btn-toggle-theme').addEventListener('click', () => {
+        state.darkMode = !state.darkMode;
+        document.documentElement.classList.toggle('dark', state.darkMode);
+        localStorage.setItem(THEME_KEY, state.darkMode ? 'dark' : 'light');
+        updateCanvasBackground();
+        renderAll();
+      });
+
+      // Menú Exportar
+      document.getElementById('btn-export-menu').addEventListener('click', e => {
+        e.stopPropagation();
+        const dd = document.getElementById('export-dropdown');
+        const wasHidden = dd.classList.contains('hidden');
+        hidePopovers();
+        if (wasHidden) dd.classList.remove('hidden');
+      });
+
+      document.getElementById('export-png').addEventListener('click', () => { hidePopovers(); exportToPNG(); });
+      document.getElementById('export-markdown').addEventListener('click', () => { hidePopovers(); exportToMarkdown(); });
+      document.getElementById('export-json').addEventListener('click', () => { hidePopovers(); exportToJSON(); });
+
+      // Importar JSON
+      document.getElementById('import-json-input').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const imported = JSON.parse(ev.target.result);
+            if (!imported.nodes || !imported.nodes.root) throw new Error('Formato inválido');
+            const newId = 'map_' + Date.now();
+            imported.id = newId;
+            imported.title = imported.title || 'Mapa Importado';
+            imported.updatedAt = Date.now();
+            state.maps[newId] = imported;
+            switchActiveMap(newId);
+            showToast('Mapa importado correctamente', 'upload');
+          } catch (err) {
+            showToast('El archivo JSON no es válido', 'alert-circle');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+        hidePopovers();
+      });
+
+      // Toolbar Contextual
+      document.getElementById('ctx-add-child').addEventListener('click', () => addChildNode(state.selectedNodeId));
+      document.getElementById('ctx-add-sibling').addEventListener('click', () => addSiblingNode(state.selectedNodeId));
+      document.getElementById('ctx-delete-btn').addEventListener('click', () => deleteNode(state.selectedNodeId));
+      document.getElementById('ctx-collapse-btn').addEventListener('click', () => toggleCollapse(state.selectedNodeId));
+
+      document.getElementById('ctx-color-btn').addEventListener('click', e => {
+        e.stopPropagation();
+        const pop = document.getElementById('popover-colors');
+        const wasHidden = pop.classList.contains('hidden');
+        hidePopovers();
+        if (wasHidden) pop.classList.remove('hidden');
+      });
+
+      document.getElementById('ctx-shape-btn').addEventListener('click', e => {
+        e.stopPropagation();
+        const pop = document.getElementById('popover-shapes');
+        const wasHidden = pop.classList.contains('hidden');
+        hidePopovers();
+        if (wasHidden) pop.classList.remove('hidden');
+      });
+
+      document.querySelectorAll('.shape-option').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const node = getActiveMap().nodes[state.selectedNodeId];
+          if (node) {
+            node.shape = btn.dataset.shape;
+            pushHistory();
+            renderAll();
+          }
+          hidePopovers();
+        });
+      });
+
+      document.getElementById('ctx-emoji-btn').addEventListener('click', e => {
+        e.stopPropagation();
+        const pop = document.getElementById('popover-emojis');
+        const wasHidden = pop.classList.contains('hidden');
+        hidePopovers();
+        if (wasHidden) pop.classList.remove('hidden');
+      });
+
+      document.getElementById('btn-clear-emoji').addEventListener('click', () => {
+        const node = getActiveMap().nodes[state.selectedNodeId];
+        if (node) {
+          node.emoji = '';
+          pushHistory();
+          renderAll();
+        }
+        hidePopovers();
+      });
+
+      // Panel lateral de Notas
+      const notesDrawer = document.getElementById('notes-drawer');
+      const notesTextarea = document.getElementById('node-notes-textarea');
+
+      document.getElementById('ctx-notes-btn').addEventListener('click', () => {
+        hidePopovers();
+        const node = getActiveMap().nodes[state.selectedNodeId];
+        if (!node) return;
+        document.getElementById('notes-drawer-title').textContent = `Notas: ${node.text}`;
+        notesTextarea.value = node.notes || '';
+        notesDrawer.classList.remove('translate-x-full');
+        notesTextarea.focus();
+      });
+
+      document.getElementById('btn-close-notes').addEventListener('click', () => {
+        notesDrawer.classList.add('translate-x-full');
+      });
+
+      notesTextarea.addEventListener('input', e => {
+        const node = getActiveMap().nodes[state.selectedNodeId];
+        if (node) {
+          node.notes = e.target.value;
+          saveToStorage();
+          renderAll();
+        }
+      });
+
+      // Drawer de Mapas y Plantillas
+      const mapsBackdrop = document.getElementById('maps-modal-backdrop');
+      document.getElementById('btn-maps-drawer').addEventListener('click', () => {
+        renderSavedMapsList();
+        mapsBackdrop.classList.remove('hidden');
+      });
+      document.getElementById('btn-close-maps-drawer').addEventListener('click', () => {
+        mapsBackdrop.classList.add('hidden');
+      });
+      mapsBackdrop.addEventListener('click', e => {
+        if (e.target === mapsBackdrop) mapsBackdrop.classList.add('hidden');
+      });
+
+      document.querySelectorAll('.template-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const newMap = createTemplateData(btn.dataset.template);
+          state.maps[newMap.id] = newMap;
+          switchActiveMap(newMap.id);
+          mapsBackdrop.classList.add('hidden');
+          showToast(`Creado: ${newMap.title}`, 'sparkles');
+        });
+      });
+
+      // Modal Ayuda
+      const helpModal = document.getElementById('help-modal');
+      document.getElementById('btn-help').addEventListener('click', () => helpModal.classList.remove('hidden'));
+      document.getElementById('btn-close-help').addEventListener('click', () => helpModal.classList.add('hidden'));
+      helpModal.addEventListener('click', e => { if (e.target === helpModal) helpModal.classList.add('hidden'); });
+
+      // Botones Zoom
+      document.getElementById('btn-zoom-in').addEventListener('click', () => zoomBy(1.2));
+      document.getElementById('btn-zoom-out').addEventListener('click', () => zoomBy(0.82));
+      document.getElementById('btn-center-view').addEventListener('click', centerOnRoot);
+      document.getElementById('btn-fit-screen').addEventListener('click', fitToScreen);
+
+      // Cerrar popovers al hacer clic fuera
+      document.addEventListener('click', e => {
+        if (!e.target.closest('#popover-colors') && !e.target.closest('#popover-shapes') && !e.target.closest('#popover-emojis')) {
+          hidePopovers();
+        }
+      });
+
+      // Atajos de teclado globales
+      window.addEventListener('keydown', e => {
+        // Ignorar si se está escribiendo en un input o textarea
+        if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        if (state.editingNodeId) return;
+
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          e.preventDefault();
+          redo();
+          return;
+        }
+
+        if (!state.selectedNodeId) return;
+
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          addChildNode(state.selectedNodeId);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          addSiblingNode(state.selectedNodeId);
+        } else if (e.key === 'F2' || e.key === ' ') {
+          e.preventDefault();
+          startEditingNode(state.selectedNodeId);
+        } else if (e.key === 'Delete' || e.key === 'Backspace') {
+          e.preventDefault();
+          deleteNode(state.selectedNodeId);
+        }
+      });
+    }
+
+    function updateCanvasBackground() {
+      viewportEl.classList.remove('canvas-grid-light', 'canvas-grid-dark', 'canvas-plain-light', 'canvas-plain-dark');
+      if (state.showGrid) {
+        viewportEl.classList.add(state.darkMode ? 'canvas-grid-dark' : 'canvas-grid-light');
+      } else {
+        viewportEl.classList.add(state.darkMode ? 'canvas-plain-dark' : 'canvas-plain-light');
+      }
+    }
+
+    // 14. ARRANQUE DE LA APLICACIÓN
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      loadFromStorage();
+      updateCanvasBackground();
+      initPalettesAndEmojis();
+      bindEvents();
+
+      // Inicializar historial con estado actual
+      state.history = [JSON.stringify(getActiveMap().nodes)];
+      state.historyIndex = 0;
+      updateUndoRedoButtons();
+
+      renderAll();
+      setTimeout(fitToScreen, 50);
+    });
+  </script>
+</body>
+</html>
