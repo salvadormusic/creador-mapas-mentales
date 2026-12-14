@@ -78,6 +78,10 @@
     .mind-node.is-selected {
       z-index: 30;
     }
+    .mind-node.is-editing {
+      z-index: 60;
+      cursor: text;
+    }
 
     /* Formas de nodo */
     .shape-rounded {
@@ -221,6 +225,13 @@
             <span class="hidden sm:inline">Exportar</span>
           </button>
           <div id="export-dropdown" class="hidden absolute right-0 mt-2 w-56 bg-white dark:bg-slate-800 rounded-xl shadow-floating border border-slate-200 dark:border-slate-700 py-1.5 z-50 animate-pop">
+            <button id="export-pdf" class="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5">
+              <i data-lucide="file-badge" class="w-4 h-4 text-rose-500"></i>
+              <div>
+                <div class="font-semibold">Documento PDF (.pdf)</div>
+                <div class="text-[11px] text-slate-400">Listo para imprimir o compartir</div>
+              </div>
+            </button>
             <button id="export-png" class="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5">
               <i data-lucide="image" class="w-4 h-4 text-pink-500"></i>
               <div>
@@ -272,6 +283,12 @@
 
       <!-- BARRA DE HERRAMIENTAS CONTEXTUAL FLOTANTE (Al seleccionar un nodo) -->
       <div id="contextual-toolbar" class="hidden fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-floating rounded-2xl px-2.5 py-1.5 flex items-center gap-1 sm:gap-1.5 max-w-[95vw] overflow-x-auto animate-pop">
+        <!-- Editar Texto -->
+        <button id="ctx-edit-text" title="Editar texto del apartado (Doble clic / F2)" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/70 text-amber-700 dark:text-amber-300 text-xs font-semibold transition shrink-0">
+          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+          <span>Editar</span>
+        </button>
+
         <!-- Añadir Hijo -->
         <button id="ctx-add-child" title="Añadir subtema (Tab)" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900 text-indigo-600 dark:text-indigo-300 text-xs font-semibold transition shrink-0">
           <i data-lucide="plus-circle" class="w-4 h-4"></i>
@@ -307,9 +324,9 @@
           </button>
         </div>
 
-        <!-- Notas del Nodo -->
-        <button id="ctx-notes-btn" title="Notas detalladas del nodo" class="relative p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shrink-0">
-          <i data-lucide="sticky-note" class="w-4 h-4"></i>
+        <!-- Notas e Inspector del Nodo -->
+        <button id="ctx-notes-btn" title="Editar apartado y notas en panel lateral" class="relative p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shrink-0">
+          <i data-lucide="panel-right-open" class="w-4 h-4"></i>
           <span id="ctx-notes-dot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500"></span>
         </button>
 
@@ -382,33 +399,57 @@
       </div>
 
       <!-- PISTA RÁPIDA EN ESQUINA INFERIOR IZQUIERDA (Desktop) -->
-      <div class="hidden lg:flex fixed bottom-4 left-4 z-20 items-center gap-3 text-[11px] text-slate-400 dark:text-slate-500 bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm px-3 py-1.5 rounded-xl border border-slate-200/50 dark:border-slate-800/50 pointer-events-none">
-        <span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">Tab</kbd> Hijo</span>
+      <div class="hidden lg:flex fixed bottom-4 left-4 z-20 items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-slate-800/70 pointer-events-none">
+        <span>✏️ <strong>Doble clic</strong> o botón lápiz para editar texto</span>
+        <span>·</span>
+        <span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">Tab</kbd> Subtema</span>
         <span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">Enter</kbd> Hermano</span>
-        <span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">Doble clic</kbd> Editar</span>
       </div>
     </main>
 
-    <!-- PANEL LATERAL DERECHO: NOTAS DEL NODO -->
+    <!-- PANEL LATERAL DERECHO: INSPECTOR DEL APARTADO Y NOTAS -->
     <aside id="notes-drawer" class="fixed top-14 right-0 bottom-0 w-full sm:w-80 bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-floating z-40 transform translate-x-full transition-transform duration-200 flex flex-col">
       <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
         <div class="flex items-center gap-2 min-w-0">
-          <i data-lucide="sticky-note" class="w-4 h-4 text-amber-500 shrink-0"></i>
-          <h3 class="font-semibold text-sm truncate" id="notes-drawer-title">Notas del nodo</h3>
+          <i data-lucide="sliders-horizontal" class="w-4 h-4 text-indigo-500 shrink-0"></i>
+          <h3 class="font-semibold text-sm truncate" id="notes-drawer-title">Inspector del apartado</h3>
         </div>
         <button id="btn-close-notes" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
-      <div class="p-4 flex-1 flex flex-col gap-2">
-        <label for="node-notes-textarea" class="text-xs text-slate-500 dark:text-slate-400">
-          Añade descripciones detalladas, enlaces o apuntes sin saturar el diagrama visual:
-        </label>
-        <textarea
-          id="node-notes-textarea"
-          placeholder="Escribe tus notas aquí..."
-          class="flex-1 w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-indigo-500 resize-none leading-relaxed"
-        ></textarea>
+      <div class="p-4 flex-1 flex flex-col gap-4 overflow-y-auto">
+        <!-- Campo destacado para editar el texto/título del apartado -->
+        <div class="flex flex-col gap-1.5">
+          <label for="inspector-node-text" class="text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-between">
+            <span>Texto del apartado</span>
+            <span class="text-[11px] font-normal text-slate-400">Sincronizado</span>
+          </label>
+          <textarea
+            id="inspector-node-text"
+            rows="2"
+            placeholder="Nombre o título del apartado..."
+            class="w-full p-2.5 rounded-xl bg-indigo-50/40 dark:bg-slate-800 border border-indigo-200 dark:border-slate-700 text-sm font-medium text-slate-800 dark:text-slate-100 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 resize-none leading-snug transition"
+          ></textarea>
+        </div>
+
+        <div class="h-[1px] bg-slate-200/80 dark:bg-slate-800"></div>
+
+        <!-- Campo de notas detalladas -->
+        <div class="flex-1 flex flex-col gap-1.5">
+          <label for="node-notes-textarea" class="text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+            <i data-lucide="sticky-note" class="w-3.5 h-3.5 text-amber-500"></i>
+            <span>Notas detalladas</span>
+          </label>
+          <p class="text-[11px] text-slate-400">
+            Añade descripciones largas o apuntes sin recargar el diagrama visual:
+          </p>
+          <textarea
+            id="node-notes-textarea"
+            placeholder="Escribe tus notas aquí..."
+            class="flex-1 min-h-[160px] w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-indigo-500 resize-none leading-relaxed"
+          ></textarea>
+        </div>
       </div>
     </aside>
 
@@ -417,40 +458,51 @@
       <aside id="maps-drawer" class="w-full max-w-md h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col animate-pop">
         <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <div class="p-1.5 rounded-lg bg-indigo-600 text-white">
+            <div class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
               <i data-lucide="network" class="w-4 h-4"></i>
             </div>
             <h2 class="font-bold text-base">Mis Mapas Mentales</h2>
           </div>
-          <button id="btn-close-maps-drawer" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <button id="btn-close-maps-drawer" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
             <i data-lucide="x" class="w-5 h-5"></i>
           </button>
         </div>
 
-        <div class="flex-1 overflow-y-auto p-4 space-y-6">
-          <!-- Sección Plantillas -->
+        <div class="p-4 overflow-y-auto flex-1 space-y-6">
+          <!-- Crear desde Plantilla -->
           <div>
-            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Crear desde Plantilla</h3>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Crear Nuevo Mapa</h3>
             <div class="grid grid-cols-2 gap-2.5">
-              <button data-template="blank" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 bg-slate-50/50 dark:bg-slate-800/40 text-left transition group">
-                <div class="text-lg mb-1">✨</div>
-                <div class="font-semibold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400">Mapa en Blanco</div>
-                <div class="text-[11px] text-slate-400">Empieza desde cero</div>
+              <button data-template="blank" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 bg-slate-50/50 dark:bg-slate-800/50 text-left transition group">
+                <div class="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-2 group-hover:scale-105 transition">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                </div>
+                <div class="font-semibold text-xs">En Blanco</div>
+                <div class="text-[11px] text-slate-400">Empezar desde cero</div>
               </button>
-              <button data-template="project" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 bg-slate-50/50 dark:bg-slate-800/40 text-left transition group">
-                <div class="text-lg mb-1">🚀</div>
-                <div class="font-semibold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400">Planificación Proyecto</div>
-                <div class="text-[11px] text-slate-400">Objetivos, fases y equipo</div>
+
+              <button data-template="project" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 bg-slate-50/50 dark:bg-slate-800/50 text-left transition group">
+                <div class="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-2 group-hover:scale-105 transition">
+                  <i data-lucide="rocket" class="w-4 h-4"></i>
+                </div>
+                <div class="font-semibold text-xs">Plan de Proyecto</div>
+                <div class="text-[11px] text-slate-400">Fases, tareas y metas</div>
               </button>
-              <button data-template="study" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 bg-slate-50/50 dark:bg-slate-800/40 text-left transition group">
-                <div class="text-lg mb-1">📚</div>
-                <div class="font-semibold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400">Apuntes de Estudio</div>
-                <div class="text-[11px] text-slate-400">Conceptos clave y repaso</div>
+
+              <button data-template="study" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-amber-500 dark:hover:border-amber-500 bg-slate-50/50 dark:bg-slate-800/50 text-left transition group">
+                <div class="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-2 group-hover:scale-105 transition">
+                  <i data-lucide="book-open" class="w-4 h-4"></i>
+                </div>
+                <div class="font-semibold text-xs">Apuntes de Estudio</div>
+                <div class="text-[11px] text-slate-400">Temario y conceptos</div>
               </button>
-              <button data-template="brainstorm" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 bg-slate-50/50 dark:bg-slate-800/40 text-left transition group">
-                <div class="text-lg mb-1">💡</div>
-                <div class="font-semibold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400">Lluvia de Ideas</div>
-                <div class="text-[11px] text-slate-400">Creatividad y soluciones</div>
+
+              <button data-template="brainstorm" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-pink-500 dark:hover:border-pink-500 bg-slate-50/50 dark:bg-slate-800/50 text-left transition group">
+                <div class="w-8 h-8 rounded-lg bg-pink-100 dark:bg-pink-950 text-pink-600 dark:text-pink-400 flex items-center justify-center mb-2 group-hover:scale-105 transition">
+                  <i data-lucide="lightbulb" class="w-4 h-4"></i>
+                </div>
+                <div class="font-semibold text-xs">Lluvia de Ideas</div>
+                <div class="text-[11px] text-slate-400">Brainstorming creativo</div>
               </button>
             </div>
           </div>
@@ -458,8 +510,8 @@
           <!-- Lista de Mapas Guardados -->
           <div>
             <div class="flex items-center justify-between mb-3">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Mapas Guardados</h3>
-              <span id="saved-maps-count" class="text-xs text-slate-400">0 mapas</span>
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Mapas Guardados en Navegador</h3>
+              <span id="saved-maps-count" class="text-xs text-slate-400">0</span>
             </div>
             <div id="saved-maps-list" class="space-y-2"></div>
           </div>
@@ -467,140 +519,118 @@
       </aside>
     </div>
 
-    <!-- MODAL DE ATAJOS DE TECLADO Y AYUDA -->
-    <div id="help-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-      <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden animate-pop">
-        <div class="p-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+    <!-- MODAL DE ATAJOS Y AYUDA -->
+    <div id="help-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-5 animate-pop">
+        <div class="flex items-center justify-between mb-4">
           <div class="flex items-center gap-2">
             <i data-lucide="keyboard" class="w-5 h-5 text-indigo-500"></i>
-            <h3 class="font-bold text-base">Atajos de Teclado y Controles</h3>
+            <h3 class="font-bold text-base">Atajos y Controles Rápidos</h3>
           </div>
-          <button id="btn-close-help" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400">
+          <button id="btn-close-help" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
-        <div class="p-5 space-y-4 text-xs sm:text-sm max-h-[75vh] overflow-y-auto">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
-              <span>Crear nodo hijo</span>
-              <kbd class="px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs">Tab</kbd>
-            </div>
-            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
-              <span>Crear nodo hermano</span>
-              <kbd class="px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs">Enter</kbd>
-            </div>
-            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
-              <span>Editar texto</span>
-              <kbd class="px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs">F2 / Espacio</kbd>
-            </div>
-            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
-              <span>Eliminar nodo</span>
-              <kbd class="px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs">Supr</kbd>
-            </div>
-            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
-              <span>Deshacer / Rehacer</span>
-              <kbd class="px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs">Ctrl + Z / Y</kbd>
-            </div>
-            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60">
-              <span>Mover lienzo (Pan)</span>
-              <span class="text-slate-500 text-xs">Arrastrar fondo</span>
-            </div>
+        <div class="space-y-2.5 text-xs">
+          <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+            <span class="text-slate-600 dark:text-slate-300">Añadir nodo hijo (subtema)</span>
+            <kbd class="font-mono bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded font-semibold">Tab</kbd>
           </div>
-          <div class="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 text-xs leading-relaxed">
-            <strong>Consejo:</strong> Puedes arrastrar cualquier nodo libremente por el lienzo para personalizar tu diseño, o pulsar <em>Auto-organizar</em> en la barra superior para alinear las ramas automáticamente.
+          <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+            <span class="text-slate-600 dark:text-slate-300">Añadir nodo hermano</span>
+            <kbd class="font-mono bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded font-semibold">Enter</kbd>
+          </div>
+          <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+            <span class="text-slate-600 dark:text-slate-300">Editar texto del apartado</span>
+            <kbd class="font-mono bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded font-semibold">Doble clic / F2</kbd>
+          </div>
+          <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+            <span class="text-slate-600 dark:text-slate-300">Salto de línea en un nodo</span>
+            <kbd class="font-mono bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded font-semibold">Shift + Enter</kbd>
+          </div>
+          <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+            <span class="text-slate-600 dark:text-slate-300">Eliminar nodo seleccionado</span>
+            <kbd class="font-mono bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded font-semibold">Supr / Backspace</kbd>
+          </div>
+          <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+            <span class="text-slate-600 dark:text-slate-300">Deshacer / Rehacer</span>
+            <kbd class="font-mono bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded font-semibold">Ctrl+Z / Ctrl+Y</kbd>
+          </div>
+          <div class="flex justify-between py-1.5">
+            <span class="text-slate-600 dark:text-slate-300">Mover lienzo / Hacer zoom</span>
+            <span class="text-slate-400">Arrastrar fondo / Rueda</span>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- NOTIFICACIÓN TOAST FLOTANTE -->
+    <!-- NOTIFICACIÓN TOAST -->
     <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2"></div>
   </div>
 
+  <!-- LÓGICA DE APLICACIÓN MINDFLOW -->
   <script>
-    /**
-     * ============================================================================
-     * MINDFLOW — APLICACIÓN WEB DE MAPAS MENTALES
-     * Arquitectura: Estado centralizado + Renderizado híbrido SVG (Bézier) + DOM
-     * ============================================================================
-     */
-
-    // 1. CONSTANTES DE CONFIGURACIÓN Y PALETAS
+    // 1. CONSTANTES Y PALETAS DE COLORES
     const STORAGE_KEY = 'mindflow_maps_v1';
-    const ACTIVE_MAP_KEY = 'mindflow_active_map_id_v1';
+    const ACTIVE_MAP_KEY = 'mindflow_active_map_v1';
     const THEME_KEY = 'mindflow_theme_v1';
 
     const VIBRANT_COLORS = [
       '#6366f1', // Indigo
-      '#ec4899', // Rosa
-      '#10b981', // Esmeralda
-      '#f59e0b', // Ámbar
-      '#06b6d4', // Cian
-      '#8b5cf6', // Violeta
-      '#ef4444', // Rojo
       '#3b82f6', // Azul
-      '#14b8a6', // Verde azulado
-      '#f97316', // Naranja
+      '#06b6d4', // Cian
+      '#10b981', // Esmeralda
       '#84cc16', // Lima
-      '#64748b'  // Pizarra
+      '#eab308', // Amarillo
+      '#f97316', // Naranja
+      '#ef4444', // Rojo
+      '#ec4899', // Rosa
+      '#8b5cf6', // Violeta
+      '#64748b', // Pizarra
+      '#0f172a'  // Oscuro
     ];
 
     const PASTEL_COLORS = [
-      '#a5b4fc', // Indigo pastel
-      '#f9a8d4', // Rosa pastel
-      '#6ee7b7', // Menta pastel
-      '#fcd34d', // Amarillo pastel
-      '#67e8f9', // Cian pastel
-      '#c4b5fd', // Lavanda pastel
-      '#fca5a5', // Coral pastel
-      '#93c5fd', // Cielo pastel
-      '#5eead4', // Turquesa pastel
-      '#fdba74', // Melocotón pastel
-      '#bef264', // Lima pastel
-      '#cbd5e1'  // Gris suave
+      '#a5b4fc',
+      '#93c5fd',
+      '#67e8f9',
+      '#6ee7b7',
+      '#bef264',
+      '#fde047',
+      '#fdba74',
+      '#fca5a5',
+      '#f9a8d4',
+      '#c4b5fd',
+      '#cbd5e1',
+      '#94a3b8'
     ];
 
     const QUICK_EMOJIS = [
-      '💡', '⭐', '📌', '✅', '⚠️', '🎯',
-      '📚', '🚀', '🔥', '🧠', '💬', '📅',
-      '💰', '🎨', '⚙️', '🔍', '❤️', '🏆'
+      '💡', '🎯', '🚀', '⭐', '🔥', '✅',
+      '📌', '📚', '🧠', '💼', '📊', '⚡',
+      '🎨', '🔍', '🛠️', '📅', '💬', '🏆',
+      '🌱', '❤️', '⚠️', '🔑', '🌍', '🎉'
     ];
 
     // 2. PLANTILLAS PREDEFINIDAS
-    function createTemplateData(type) {
+    function createTemplateData(type = 'blank') {
       const now = Date.now();
       if (type === 'project') {
         return {
           id: 'map_' + now,
-          title: 'Planificación de Proyecto',
+          title: 'Plan de Proyecto',
           updatedAt: now,
           nodes: {
-            'root': { id: 'root', parentId: null, text: 'Lanzamiento App Web', x: 0, y: 0, color: '#6366f1', shape: 'pill', emoji: '🚀', notes: 'Proyecto principal para el trimestre Q1.', collapsed: false },
-            'n1': { id: 'n1', parentId: 'root', text: 'Objetivos Clave', x: 260, y: -130, color: '#10b981', shape: 'rounded', emoji: '🎯', notes: 'Conseguir 1.000 usuarios activos en el primer mes.', collapsed: false },
-            'n1_1': { id: 'n1_1', parentId: 'n1', text: 'MVP Funcional', x: 510, y: -175, color: '#10b981', shape: 'rounded', emoji: '✅', notes: '', collapsed: false },
-            'n1_2': { id: 'n1_2', parentId: 'n1', text: 'Feedback Inicial', x: 510, y: -85, color: '#10b981', shape: 'rounded', emoji: '💬', notes: '', collapsed: false },
-            'n2': { id: 'n2', parentId: 'root', text: 'Fases de Desarrollo', x: 260, y: 120, color: '#f59e0b', shape: 'rounded', emoji: '⚙️', notes: '', collapsed: false },
-            'n2_1': { id: 'n2_1', parentId: 'n2', text: 'Diseño UI/UX', x: 510, y: 75, color: '#f59e0b', shape: 'rounded', emoji: '🎨', notes: '', collapsed: false },
-            'n2_2': { id: 'n2_2', parentId: 'n2', text: 'Pruebas QA', x: 510, y: 165, color: '#f59e0b', shape: 'rounded', emoji: '🔍', notes: '', collapsed: false },
-            'n3': { id: 'n3', parentId: 'root', text: 'Marketing y Difusión', x: -270, y: 0, color: '#ec4899', shape: 'rounded', emoji: '🔥', notes: 'Campaña en redes sociales y boletín.', collapsed: false },
-            'n3_1': { id: 'n3_1', parentId: 'n3', text: 'Landing Page', x: -510, y: -45, color: '#ec4899', shape: 'underline', emoji: '📌', notes: '', collapsed: false },
-            'n3_2': { id: 'n3_2', parentId: 'n3', text: 'Redes Sociales', x: -510, y: 45, color: '#ec4899', shape: 'underline', emoji: '⭐', notes: '', collapsed: false }
-          }
-        };
-      }
-
-      if (type === 'study') {
-        return {
-          id: 'map_' + now,
-          title: 'Apuntes de Estudio',
-          updatedAt: now,
-          nodes: {
-            'root': { id: 'root', parentId: null, text: 'Sistema Solar', x: 0, y: 0, color: '#3b82f6', shape: 'ellipse', emoji: '📚', notes: 'Resumen general de astronomía básica.', collapsed: false },
-            'n1': { id: 'n1', parentId: 'root', text: 'Planetas Rocosos', x: 260, y: -90, color: '#f97316', shape: 'rounded', emoji: '🔥', notes: 'Mercurio, Venus, Tierra y Marte.', collapsed: false },
-            'n1_1': { id: 'n1_1', parentId: 'n1', text: 'La Tierra (Vida)', x: 500, y: -130, color: '#f97316', shape: 'pill', emoji: '🌍', notes: '', collapsed: false },
-            'n1_2': { id: 'n1_2', parentId: 'n1', text: 'Marte (Planeta Rojo)', x: 500, y: -50, color: '#f97316', shape: 'pill', emoji: '📌', notes: '', collapsed: false },
-            'n2': { id: 'n2', parentId: 'root', text: 'Gigantes Gaseosos', x: 260, y: 90, color: '#8b5cf6', shape: 'rounded', emoji: '⭐', notes: 'Júpiter, Saturno, Urano y Neptuno.', collapsed: false },
-            'n3': { id: 'n3', parentId: 'root', text: 'Cuerpos Menores', x: -260, y: 0, color: '#06b6d4', shape: 'rounded', emoji: '🔍', notes: 'Asteroides, cometas y planetas enanos.', collapsed: false }
+            'root': { id: 'root', parentId: null, text: 'Lanzamiento Producto', x: 0, y: 0, color: '#6366f1', shape: 'pill', emoji: '🚀', notes: 'Objetivo principal del trimestre.', collapsed: false },
+            'n1': { id: 'n1', parentId: 'root', text: 'Investigación', x: 250, y: -120, color: '#06b6d4', shape: 'rounded', emoji: '🔍', notes: 'Análisis de mercado y usuarios.', collapsed: false },
+            'n1_1': { id: 'n1_1', parentId: 'n1', text: 'Entrevistas a clientes', x: 490, y: -160, color: '#06b6d4', shape: 'rounded', emoji: '💬', notes: '', collapsed: false },
+            'n1_2': { id: 'n1_2', parentId: 'n1', text: 'Análisis competencia', x: 490, y: -80, color: '#06b6d4', shape: 'rounded', emoji: '📊', notes: '', collapsed: false },
+            'n2': { id: 'n2', parentId: 'root', text: 'Desarrollo MVP', x: 250, y: 110, color: '#10b981', shape: 'rounded', emoji: '🛠️', notes: '', collapsed: false },
+            'n2_1': { id: 'n2_1', parentId: 'n2', text: 'Diseño UI/UX', x: 490, y: 70, color: '#10b981', shape: 'rounded', emoji: '🎨', notes: '', collapsed: false },
+            'n2_2': { id: 'n2_2', parentId: 'n2', text: 'Pruebas Beta', x: 490, y: 150, color: '#10b981', shape: 'rounded', emoji: '✅', notes: '', collapsed: false },
+            'n3': { id: 'n3', parentId: 'root', text: 'Marketing y Difusión', x: -260, y: 0, color: '#ec4899', shape: 'rounded', emoji: '🎯', notes: 'Campaña de lanzamiento en redes.', collapsed: false },
+            'n3_1': { id: 'n3_1', parentId: 'n3', text: 'Redes Sociales', x: -500, y: -45, color: '#ec4899', shape: 'rounded', emoji: '⚡', notes: '', collapsed: false },
+            'n3_2': { id: 'n3_2', parentId: 'n3', text: 'Nota de Prensa', x: -500, y: 45, color: '#ec4899', shape: 'rounded', emoji: '📅', notes: '', collapsed: false }
           }
         };
       }
@@ -664,7 +694,9 @@
       panStart: { x: 0, y: 0 },
       draggingNodeId: null,
       dragOffset: { x: 0, y: 0 },
-      dragMoved: false
+      dragMoved: false,
+      wasSelectedBeforeDown: false,
+      inspectorDirty: false
     };
 
     // Referencias DOM frecuentes
@@ -1125,7 +1157,7 @@
           ? 'px-5 py-3 text-base font-bold min-w-[140px]'
           : 'px-3.5 py-2 text-sm font-medium min-w-[100px]';
 
-        nodeEl.className = `mind-node group flex items-center justify-center gap-1.5 max-w-[260px] text-center select-none ${shapeClass} ${sizeClass} ${isSelected ? 'is-selected' : ''}`;
+        nodeEl.className = `mind-node group flex items-center justify-center gap-1.5 max-w-[270px] text-center select-none ${shapeClass} ${sizeClass} ${isSelected ? 'is-selected' : ''} ${isEditing ? 'is-editing' : ''}`;
 
         // Colores dinámicos
         if (node.shape === 'underline') {
@@ -1159,32 +1191,65 @@
         }
 
         if (isEditing) {
-          const input = document.createElement('input');
-          input.type = 'text';
-          input.value = node.text;
-          input.className = 'bg-transparent outline-none text-center w-full min-w-[90px] font-inherit text-inherit border-b border-current';
-          input.addEventListener('mousedown', e => e.stopPropagation());
-          input.addEventListener('touchstart', e => e.stopPropagation());
-          input.addEventListener('keydown', e => {
+          const textarea = document.createElement('textarea');
+          textarea.rows = 1;
+          textarea.value = node.text;
+          textarea.className = 'bg-transparent outline-none text-center w-full min-w-[110px] max-w-[230px] font-inherit text-inherit border-b-2 border-current resize-none overflow-hidden leading-snug select-text';
+
+          const autoResize = () => {
+            textarea.style.height = 'auto';
+            textarea.style.height = `${textarea.scrollHeight}px`;
+          };
+
+          textarea.addEventListener('mousedown', e => e.stopPropagation());
+          textarea.addEventListener('touchstart', e => e.stopPropagation());
+          textarea.addEventListener('input', () => {
+            autoResize();
+            // Sincronizar también con el inspector lateral mientras se escribe
+            const inspectorInput = document.getElementById('inspector-node-text');
+            if (inspectorInput && state.selectedNodeId === id) {
+              inspectorInput.value = textarea.value;
+            }
+          });
+          textarea.addEventListener('keydown', e => {
             e.stopPropagation();
-            if (e.key === 'Enter') {
-              finishEditingNode(id, input.value);
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              finishEditingNode(id, textarea.value);
             } else if (e.key === 'Escape') {
               state.editingNodeId = null;
               renderAll();
             }
           });
-          input.addEventListener('blur', () => finishEditingNode(id, input.value));
-          nodeEl.appendChild(input);
+          textarea.addEventListener('blur', () => finishEditingNode(id, textarea.value));
+          nodeEl.appendChild(textarea);
           setTimeout(() => {
-            input.focus();
-            input.select();
+            autoResize();
+            textarea.focus();
+            textarea.select();
           }, 10);
         } else {
           const textSpan = document.createElement('span');
-          textSpan.className = 'break-words leading-snug';
+          textSpan.className = 'break-words whitespace-pre-line leading-snug';
           textSpan.textContent = node.text || 'Sin título';
           nodeEl.appendChild(textSpan);
+        }
+
+        // Botón flotante superior con icono de lápiz para editar texto explícitamente
+        if (isSelected && !isEditing) {
+          const editBtn = document.createElement('button');
+          editBtn.title = 'Editar texto del apartado (Doble clic)';
+          editBtn.className = 'absolute -top-3.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[10px] font-semibold flex items-center gap-1 shadow-md hover:scale-105 transition';
+          editBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg><span>Editar</span>`;
+          editBtn.addEventListener('mousedown', e => {
+            e.stopPropagation();
+            startEditingNode(id);
+          });
+          editBtn.addEventListener('touchstart', e => {
+            e.stopPropagation();
+            startEditingNode(id);
+          });
+          nodeEl.appendChild(editBtn);
         }
 
         // Indicador de nota adjunta
@@ -1270,14 +1335,22 @@
       const hasChildren = getChildren(node.id).length > 0;
       if (hasChildren) {
         collapseBtn.classList.remove('hidden');
+        collapseBtn.innerHTML = node.collapsed
+          ? '<i data-lucide="unfold-horizontal" class="w-4 h-4 text-amber-500"></i>'
+          : '<i data-lucide="fold-horizontal" class="w-4 h-4"></i>';
+        lucide.createIcons({ root: collapseBtn });
       } else {
         collapseBtn.classList.add('hidden');
       }
 
-      // Sincronizar panel de notas si está abierto
+      // Sincronizar panel inspector lateral si está abierto
       const notesDrawer = document.getElementById('notes-drawer');
       if (!notesDrawer.classList.contains('translate-x-full')) {
-        document.getElementById('notes-drawer-title').textContent = `Notas: ${node.text}`;
+        document.getElementById('notes-drawer-title').textContent = `Inspector: ${node.text.split('\n')[0]}`;
+        const inspectorText = document.getElementById('inspector-node-text');
+        if (document.activeElement !== inspectorText) {
+          inspectorText.value = node.text || '';
+        }
         const textarea = document.getElementById('node-notes-textarea');
         if (document.activeElement !== textarea) {
           textarea.value = node.notes || '';
@@ -1335,11 +1408,12 @@
 
       // Si estábamos editando otro nodo, guardar primero
       if (state.editingNodeId && state.editingNodeId !== nodeId) {
-        const activeInput = nodesContainerEl.querySelector('input');
-        if (activeInput) finishEditingNode(state.editingNodeId, activeInput.value);
+        const activeField = nodesContainerEl.querySelector('textarea, input');
+        if (activeField) finishEditingNode(state.editingNodeId, activeField.value);
       }
 
       hidePopovers();
+      state.wasSelectedBeforeDown = (state.selectedNodeId === nodeId);
       state.selectedNodeId = nodeId;
       state.draggingNodeId = nodeId;
       state.dragMoved = false;
@@ -1360,8 +1434,8 @@
       if (e.target !== viewportEl && e.target !== worldEl && e.target !== svgEl) return;
       hidePopovers();
       if (state.editingNodeId) {
-        const activeInput = nodesContainerEl.querySelector('input');
-        if (activeInput) finishEditingNode(state.editingNodeId, activeInput.value);
+        const activeField = nodesContainerEl.querySelector('textarea, input');
+        if (activeField) finishEditingNode(state.editingNodeId, activeField.value);
       }
       state.isPanning = true;
       state.panStart = { x: e.clientX - state.pan.x, y: e.clientY - state.pan.y };
@@ -1415,12 +1489,17 @@
 
     function handlePointerUp() {
       if (state.draggingNodeId) {
-        const nodeDom = nodesContainerEl.querySelector(`[data-id="${state.draggingNodeId}"]`);
+        const clickedNodeId = state.draggingNodeId;
+        const nodeDom = nodesContainerEl.querySelector(`[data-id="${clickedNodeId}"]`);
         if (nodeDom) nodeDom.classList.remove('is-dragging');
         if (state.dragMoved) {
           pushHistory();
+        } else if (state.wasSelectedBeforeDown && !state.editingNodeId) {
+          // Clic simple sobre un nodo ya seleccionado activa directamente la edición de texto
+          startEditingNode(clickedNodeId);
         }
         state.draggingNodeId = null;
+        state.wasSelectedBeforeDown = false;
       }
       state.isPanning = false;
     }
@@ -1821,7 +1900,7 @@
         hidePopovers();
         if (wasHidden) dd.classList.remove('hidden');
       });
-
+      document.getElementById('export-pdf').addEventListener('click', () => { hidePopovers(); exportToPDF(); });
       document.getElementById('export-png').addEventListener('click', () => { hidePopovers(); exportToPNG(); });
       document.getElementById('export-markdown').addEventListener('click', () => { hidePopovers(); exportToMarkdown(); });
       document.getElementById('export-json').addEventListener('click', () => { hidePopovers(); exportToJSON(); });
@@ -1852,6 +1931,7 @@
       });
 
       // Toolbar Contextual
+      document.getElementById('ctx-edit-text').addEventListener('click', () => startEditingNode(state.selectedNodeId));
       document.getElementById('ctx-add-child').addEventListener('click', () => addChildNode(state.selectedNodeId));
       document.getElementById('ctx-add-sibling').addEventListener('click', () => addSiblingNode(state.selectedNodeId));
       document.getElementById('ctx-delete-btn').addEventListener('click', () => deleteNode(state.selectedNodeId));
@@ -1903,22 +1983,42 @@
         hidePopovers();
       });
 
-      // Panel lateral de Notas
+      // Panel lateral de Inspector y Notas
       const notesDrawer = document.getElementById('notes-drawer');
+      const inspectorTextInput = document.getElementById('inspector-node-text');
       const notesTextarea = document.getElementById('node-notes-textarea');
 
       document.getElementById('ctx-notes-btn').addEventListener('click', () => {
         hidePopovers();
         const node = getActiveMap().nodes[state.selectedNodeId];
         if (!node) return;
-        document.getElementById('notes-drawer-title').textContent = `Notas: ${node.text}`;
+        document.getElementById('notes-drawer-title').textContent = `Inspector: ${node.text.split('\n')[0]}`;
+        inspectorTextInput.value = node.text || '';
         notesTextarea.value = node.notes || '';
         notesDrawer.classList.remove('translate-x-full');
-        notesTextarea.focus();
+        inspectorTextInput.focus();
+        inspectorTextInput.select();
       });
 
       document.getElementById('btn-close-notes').addEventListener('click', () => {
         notesDrawer.classList.add('translate-x-full');
+      });
+
+      inspectorTextInput.addEventListener('input', e => {
+        const node = getActiveMap().nodes[state.selectedNodeId];
+        if (node) {
+          node.text = e.target.value || 'Sin título';
+          state.inspectorDirty = true;
+          saveToStorage();
+          renderAll();
+        }
+      });
+
+      inspectorTextInput.addEventListener('blur', () => {
+        if (state.inspectorDirty) {
+          pushHistory();
+          state.inspectorDirty = false;
+        }
       });
 
       notesTextarea.addEventListener('input', e => {
