@@ -78,10 +78,6 @@
     .mind-node.is-selected {
       z-index: 30;
     }
-    .mind-node.is-multi-selected {
-      outline: 2.5px dashed #6366f1;
-      outline-offset: 4px;
-    }
     .mind-node.is-editing {
       z-index: 60;
       cursor: text;
@@ -175,15 +171,6 @@
         </button>
         <button id="btn-redo" title="Rehacer (Ctrl+Y)" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-35 disabled:pointer-events-none transition">
           <i data-lucide="redo-2" class="w-4 h-4"></i>
-        </button>
-
-        <div class="h-4 w-[1px] bg-slate-300 dark:bg-slate-600 mx-0.5"></div>
-
-        <!-- Modo Selección Múltiple -->
-        <button id="btn-multi-select-mode" title="Activar/Desactivar selección múltiple (o usa Shift/Ctrl + Clic)" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition">
-          <i data-lucide="box-select" class="w-3.5 h-3.5 text-indigo-500"></i>
-          <span class="hidden sm:inline">Seleccionar varios</span>
-          <span id="multi-select-badge" class="hidden px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[10px] font-bold">0</span>
         </button>
 
         <div class="h-4 w-[1px] bg-slate-300 dark:bg-slate-600 mx-0.5"></div>
@@ -293,9 +280,6 @@
         <!-- Contenedor HTML para los nodos -->
         <div id="nodes-container"></div>
       </div>
-
-      <!-- Rectángulo visual del lazo de selección -->
-      <div id="selection-box" class="hidden fixed pointer-events-none z-40 border-2 border-indigo-500 bg-indigo-500/15 rounded-lg"></div>
 
       <!-- BARRA DE HERRAMIENTAS CONTEXTUAL FLOTANTE (Al seleccionar un nodo) -->
       <div id="contextual-toolbar" class="hidden fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-floating rounded-2xl px-2.5 py-1.5 flex items-center gap-1 sm:gap-1.5 max-w-[95vw] overflow-x-auto animate-pop">
@@ -634,8 +618,6 @@
       maps: {},
       activeMapId: null,
       selectedNodeId: 'root',
-      selectedNodeIds: new Set(['root']),
-      multiSelectMode: false,
       editingNodeId: null,
       pan: { x: 0, y: 0 },
       zoom: 1,
@@ -645,11 +627,8 @@
       historyIndex: -1,
       isPanning: false,
       panStart: { x: 0, y: 0 },
-      isSelectingBox: false,
-      selectBoxStart: { x: 0, y: 0 },
       draggingNodeId: null,
-      dragStartPointerWorld: { x: 0, y: 0 },
-      dragInitialPositions: {},
+      dragOffset: { x: 0, y: 0 },
       dragMoved: false,
       wasSelectedBeforeDown: false,
       inspectorDirty: false
@@ -910,60 +889,6 @@
       showToast('Imagen PNG descargada', 'image');
     }
 
-    function setSingleSelection(nodeId) {
-      state.selectedNodeId = nodeId;
-      state.selectedNodeIds = nodeId ? new Set([nodeId]) : new Set();
-      updateMultiSelectUI();
-    }
-
-    function toggleNodeInSelection(nodeId) {
-      if (state.selectedNodeIds.has(nodeId)) {
-        if (state.selectedNodeIds.size > 1) {
-          state.selectedNodeIds.delete(nodeId);
-          if (state.selectedNodeId === nodeId) {
-            state.selectedNodeId = Array.from(state.selectedNodeIds)[0];
-          }
-        }
-      } else {
-        state.selectedNodeIds.add(nodeId);
-        state.selectedNodeId = nodeId;
-      }
-      updateMultiSelectUI();
-    }
-
-    function updateMultiSelectUI() {
-      const btn = document.getElementById('btn-multi-select-mode');
-      const badge = document.getElementById('multi-select-badge');
-      if (!btn || !badge) return;
-
-      const count = state.selectedNodeIds.size;
-      if (state.multiSelectMode) {
-        btn.classList.add('bg-indigo-600', 'text-white', 'hover:bg-indigo-700', 'dark:hover:bg-indigo-700');
-        btn.classList.remove('text-slate-700', 'dark:text-slate-200', 'hover:bg-white', 'dark:hover:bg-slate-700');
-        const icon = btn.querySelector('svg');
-        if (icon) icon.classList.remove('text-indigo-500');
-      } else {
-        btn.classList.remove('bg-indigo-600', 'text-white', 'hover:bg-indigo-700', 'dark:hover:bg-indigo-700');
-        btn.classList.add('text-slate-700', 'dark:text-slate-200', 'hover:bg-white', 'dark:hover:bg-slate-700');
-        const icon = btn.querySelector('svg');
-        if (icon) icon.classList.add('text-indigo-500');
-      }
-
-      if (count > 1) {
-        badge.textContent = count;
-        badge.classList.remove('hidden');
-        if (state.multiSelectMode) {
-          badge.classList.replace('bg-indigo-600', 'bg-white');
-          badge.classList.replace('text-white', 'text-indigo-600');
-        } else {
-          badge.classList.replace('bg-white', 'bg-indigo-600');
-          badge.classList.replace('text-indigo-600', 'text-white');
-        }
-      } else {
-        badge.classList.add('hidden');
-      }
-    }
-
     function exportToPDF() {
       try {
         const { canvas, width, height, title } = renderMapToCanvas();
@@ -1093,10 +1018,7 @@
       const map = getActiveMap();
       map.nodes = JSON.parse(state.history[state.historyIndex]);
       if (state.selectedNodeId && !map.nodes[state.selectedNodeId]) {
-        setSingleSelection('root');
-      } else {
-        state.selectedNodeIds = new Set(Array.from(state.selectedNodeIds).filter(id => map.nodes[id]));
-        if (state.selectedNodeIds.size === 0) setSingleSelection('root');
+        state.selectedNodeId = 'root';
       }
       updateUndoRedoButtons();
       saveToStorage();
@@ -1109,10 +1031,7 @@
       const map = getActiveMap();
       map.nodes = JSON.parse(state.history[state.historyIndex]);
       if (state.selectedNodeId && !map.nodes[state.selectedNodeId]) {
-        setSingleSelection('root');
-      } else {
-        state.selectedNodeIds = new Set(Array.from(state.selectedNodeIds).filter(id => map.nodes[id]));
-        if (state.selectedNodeIds.size === 0) setSingleSelection('root');
+        state.selectedNodeId = 'root';
       }
       updateUndoRedoButtons();
       saveToStorage();
@@ -1198,7 +1117,7 @@
         collapsed: false
       };
 
-      setSingleSelection(newId);
+      state.selectedNodeId = newId;
       pushHistory();
       renderAll();
       startEditingNode(newId);
@@ -1217,19 +1136,16 @@
     }
 
     function deleteNode(nodeId) {
-      const targets = state.selectedNodeIds.size > 1
-        ? Array.from(state.selectedNodeIds).filter(id => id !== 'root')
-        : (nodeId && nodeId !== 'root' ? [nodeId] : []);
-
-      if (targets.length === 0) {
+      if (!nodeId || nodeId === 'root') {
         showToast('No se puede eliminar el nodo central', 'alert-circle');
         return;
       }
       const map = getActiveMap();
-      const firstTarget = map.nodes[targets[0]];
-      const parentId = (firstTarget && firstTarget.parentId && map.nodes[firstTarget.parentId]) ? firstTarget.parentId : 'root';
+      const target = map.nodes[nodeId];
+      if (!target) return;
+      const parentId = (target.parentId && map.nodes[target.parentId]) ? target.parentId : 'root';
 
-      // Eliminar recursivamente cada subárbol seleccionado
+      // Eliminar recursivamente todo el subárbol
       function removeSubtree(id) {
         if (!map.nodes[id]) return;
         const children = getChildren(id, map.nodes);
@@ -1237,13 +1153,12 @@
         delete map.nodes[id];
       }
 
-      targets.forEach(id => removeSubtree(id));
-      const fallbackId = map.nodes[parentId] ? parentId : 'root';
-      setSingleSelection(fallbackId);
+      removeSubtree(nodeId);
+      state.selectedNodeId = map.nodes[parentId] ? parentId : 'root';
       state.editingNodeId = null;
       pushHistory();
       renderAll();
-      showToast(targets.length > 1 ? `${targets.length} elementos eliminados` : 'Nodo eliminado', 'trash-2');
+      showToast('Nodo eliminado', 'trash-2');
     }
 
     function toggleCollapse(nodeId) {
@@ -1430,9 +1345,7 @@
         const node = nodes[id];
         if (!node) return;
 
-        const isSelected = state.selectedNodeIds.has(id);
-        const isPrimarySelected = state.selectedNodeId === id;
-        const isMultiGroup = state.selectedNodeIds.size > 1 && isSelected;
+        const isSelected = state.selectedNodeId === id;
         const isRoot = id === 'root';
         const isEditing = state.editingNodeId === id;
         const children = getChildren(id, nodes);
@@ -1450,7 +1363,8 @@
           ? 'px-5 py-3 text-base font-bold min-w-[140px]'
           : 'px-3.5 py-2 text-sm font-medium min-w-[100px]';
 
-        nodeEl.className = `mind-node group flex items-center justify-center gap-1.5 max-w-[270px] text-center select-none ${shapeClass} ${sizeClass} ${isSelected ? 'is-selected' : ''} ${isMultiGroup ? 'is-multi-selected' : ''} ${isEditing ? 'is-editing' : ''}`;
+        nodeEl.className = `mind-node group flex items-center justify-center gap-1.5 max-w-[270px] text-center select-none ${shapeClass} ${sizeClass} ${isSelected ? 'is-selected' : ''} ${isEditing ? 'is-editing' : ''}`;
+
         if (node.shape === 'underline') {
           nodeEl.style.borderBottomColor = node.color;
           nodeEl.style.color = state.darkMode ? '#f1f5f9' : '#1e293b';
@@ -1527,7 +1441,7 @@
         }
 
         // Botón flotante superior con icono de lápiz para editar texto explícitamente
-        if (isPrimarySelected && state.selectedNodeIds.size === 1 && !isEditing) {
+        if (isSelected && !isEditing) {
           const editBtn = document.createElement('button');
           editBtn.title = 'Editar texto del apartado (Doble clic)';
           editBtn.className = 'absolute -top-3.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[10px] font-semibold flex items-center gap-1 shadow-md hover:scale-105 transition';
@@ -1663,7 +1577,7 @@
 
     // 9. EDICIÓN DIRECTA DE TEXTO DEL NODO
     function startEditingNode(nodeId) {
-      setSingleSelection(nodeId);
+      state.selectedNodeId = nodeId;
       state.editingNodeId = nodeId;
       hidePopovers();
       renderAll();
@@ -1705,44 +1619,22 @@
       }
 
       hidePopovers();
-      const isAdditive = state.multiSelectMode || e.ctrlKey || e.metaKey || e.shiftKey;
-      state.wasSelectedBeforeDown = (state.selectedNodeId === nodeId && state.selectedNodeIds.size === 1 && !isAdditive);
-
-      if (isAdditive) {
-        if (!state.selectedNodeIds.has(nodeId)) {
-          state.selectedNodeIds.add(nodeId);
-        }
-        state.selectedNodeId = nodeId;
-        updateMultiSelectUI();
-      } else if (!state.selectedNodeIds.has(nodeId)) {
-        setSingleSelection(nodeId);
-      } else {
-        state.selectedNodeId = nodeId;
-      }
-
+      state.wasSelectedBeforeDown = (state.selectedNodeId === nodeId);
+      state.selectedNodeId = nodeId;
       state.draggingNodeId = nodeId;
       state.dragMoved = false;
 
       const pt = getClientPoint(e);
       const map = getActiveMap();
-      state.dragStartPointerWorld = {
-        x: (pt.x - state.pan.x) / state.zoom,
-        y: (pt.y - state.pan.y) / state.zoom
+      const node = map.nodes[nodeId];
+      state.dragOffset = {
+        x: (pt.x - state.pan.x) / state.zoom - node.x,
+        y: (pt.y - state.pan.y) / state.zoom - node.y
       };
 
-      // Guardar posiciones iniciales de todos los nodos seleccionados para moverlos juntos
-      state.dragInitialPositions = {};
-      state.selectedNodeIds.forEach(id => {
-        if (map.nodes[id]) {
-          state.dragInitialPositions[id] = { x: map.nodes[id].x, y: map.nodes[id].y };
-        }
-      });
-
       renderAll();
-      state.selectedNodeIds.forEach(id => {
-        const dom = nodesContainerEl.querySelector(`[data-id="${id}"]`);
-        if (dom) dom.classList.add('is-dragging');
-      });
+      const dom = nodesContainerEl.querySelector(`[data-id="${nodeId}"]`);
+      if (dom) dom.classList.add('is-dragging');
     }
 
     viewportEl.addEventListener('mousedown', e => {
@@ -1756,19 +1648,6 @@
         if (activeField) finishEditingNode(state.editingNodeId, activeField.value);
       }
 
-      // Si está activo el modo selección múltiple o se mantiene Shift, dibujar cuadro de selección
-      if (state.multiSelectMode || e.shiftKey) {
-        state.isSelectingBox = true;
-        state.selectBoxStart = { x: e.clientX, y: e.clientY };
-        const boxEl = document.getElementById('selection-box');
-        boxEl.style.left = `${e.clientX}px`;
-        boxEl.style.top = `${e.clientY}px`;
-        boxEl.style.width = '0px';
-        boxEl.style.height = '0px';
-        boxEl.classList.remove('hidden');
-        return;
-      }
-
       state.isPanning = true;
       state.panStart = { x: e.clientX - state.pan.x, y: e.clientY - state.pan.y };
     });
@@ -1779,17 +1658,6 @@
       }
       if (e.touches.length === 1) {
         hidePopovers();
-        if (state.multiSelectMode) {
-          state.isSelectingBox = true;
-          state.selectBoxStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-          const boxEl = document.getElementById('selection-box');
-          boxEl.style.left = `${e.touches[0].clientX}px`;
-          boxEl.style.top = `${e.touches[0].clientY}px`;
-          boxEl.style.width = '0px';
-          boxEl.style.height = '0px';
-          boxEl.classList.remove('hidden');
-          return;
-        }
         state.isPanning = true;
         state.panStart = { x: e.touches[0].clientX - state.pan.x, y: e.touches[0].clientY - state.pan.y };
       }
@@ -1803,44 +1671,25 @@
         if (e.cancelable) e.preventDefault();
         const pt = getClientPoint(e);
         const map = getActiveMap();
+        const node = map.nodes[state.draggingNodeId];
+        if (!node) return;
 
-        const curWorldX = (pt.x - state.pan.x) / state.zoom;
-        const curWorldY = (pt.y - state.pan.y) / state.zoom;
-        const dx = curWorldX - state.dragStartPointerWorld.x;
-        const dy = curWorldY - state.dragStartPointerWorld.y;
+        const newX = (pt.x - state.pan.x) / state.zoom - state.dragOffset.x;
+        const newY = (pt.y - state.pan.y) / state.zoom - state.dragOffset.y;
 
-        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+        if (Math.abs(newX - node.x) > 0.5 || Math.abs(newY - node.y) > 0.5) {
           state.dragMoved = true;
         }
 
-        // Desplazar todos los nodos seleccionados manteniendo sus distancias relativas
-        Object.keys(state.dragInitialPositions).forEach(id => {
-          const n = map.nodes[id];
-          const initPos = state.dragInitialPositions[id];
-          if (!n || !initPos) return;
-          n.x = initPos.x + dx;
-          n.y = initPos.y + dy;
-          const dom = nodesContainerEl.querySelector(`[data-id="${id}"]`);
-          if (dom) {
-            dom.style.left = `${n.x}px`;
-            dom.style.top = `${n.y}px`;
-          }
-        });
+        node.x = newX;
+        node.y = newY;
 
+        const dom = nodesContainerEl.querySelector(`[data-id="${node.id}"]`);
+        if (dom) {
+          dom.style.left = `${node.x}px`;
+          dom.style.top = `${node.y}px`;
+        }
         renderConnections(getVisibleNodeIds());
-      } else if (state.isSelectingBox) {
-        if (e.cancelable) e.preventDefault();
-        const pt = getClientPoint(e);
-        const left = Math.min(state.selectBoxStart.x, pt.x);
-        const top = Math.min(state.selectBoxStart.y, pt.y);
-        const width = Math.abs(pt.x - state.selectBoxStart.x);
-        const height = Math.abs(pt.y - state.selectBoxStart.y);
-
-        const boxEl = document.getElementById('selection-box');
-        boxEl.style.left = `${left}px`;
-        boxEl.style.top = `${top}px`;
-        boxEl.style.width = `${width}px`;
-        boxEl.style.height = `${height}px`;
       } else if (state.isPanning) {
         const pt = getClientPoint(e);
         state.pan.x = pt.x - state.panStart.x;
@@ -1852,53 +1701,19 @@
     window.addEventListener('mouseup', handlePointerUp);
     window.addEventListener('touchend', handlePointerUp);
 
-    function handlePointerUp(e) {
+    function handlePointerUp() {
       if (state.draggingNodeId) {
         const clickedNodeId = state.draggingNodeId;
-        state.selectedNodeIds.forEach(id => {
-          const dom = nodesContainerEl.querySelector(`[data-id="${id}"]`);
-          if (dom) dom.classList.remove('is-dragging');
-        });
+        const dom = nodesContainerEl.querySelector(`[data-id="${clickedNodeId}"]`);
+        if (dom) dom.classList.remove('is-dragging');
         if (state.dragMoved) {
           pushHistory();
-        } else if (state.multiSelectMode && e && (e.ctrlKey || e.metaKey || e.shiftKey || state.selectedNodeIds.size > 1)) {
-          // Permitir desmarcar un nodo concreto si ya estaba en el grupo y no se movió
-          if (state.selectedNodeIds.has(clickedNodeId) && state.selectedNodeIds.size > 1) {
-            toggleNodeInSelection(clickedNodeId);
-            renderAll();
-          }
         } else if (state.wasSelectedBeforeDown && !state.editingNodeId) {
           // Clic simple sobre un nodo ya seleccionado activa directamente la edición de texto
           startEditingNode(clickedNodeId);
         }
         state.draggingNodeId = null;
-        state.dragInitialPositions = {};
         state.wasSelectedBeforeDown = false;
-      }
-
-      if (state.isSelectingBox) {
-        const boxEl = document.getElementById('selection-box');
-        const rect = boxEl.getBoundingClientRect();
-        boxEl.classList.add('hidden');
-        state.isSelectingBox = false;
-
-        if (rect.width > 6 || rect.height > 6) {
-          const captured = new Set();
-          nodesContainerEl.querySelectorAll('.mind-node').forEach(nodeEl => {
-            const nr = nodeEl.getBoundingClientRect();
-            const intersects = !(nr.right < rect.left || nr.left > rect.right || nr.bottom < rect.top || nr.top > rect.bottom);
-            if (intersects) {
-              captured.add(nodeEl.dataset.id);
-            }
-          });
-          if (captured.size > 0) {
-            state.selectedNodeIds = captured;
-            state.selectedNodeId = Array.from(captured)[0];
-            updateMultiSelectUI();
-            renderAll();
-            showToast(`${captured.size} elementos seleccionados`, 'box-select');
-          }
-        }
       }
 
       state.isPanning = false;
@@ -2075,7 +1890,7 @@
 
     function switchActiveMap(mapId) {
       state.activeMapId = mapId;
-      setSingleSelection('root');
+      state.selectedNodeId = 'root';
       state.editingNodeId = null;
       state.history = [JSON.stringify(getActiveMap().nodes)];
       state.historyIndex = 0;
@@ -2104,12 +1919,12 @@
         btn.className = 'w-7 h-7 rounded-full border border-black/15 hover:scale-110 transition shadow-xs';
         btn.style.backgroundColor = color;
         btn.addEventListener('click', () => {
-          const nodes = getActiveMap().nodes;
-          state.selectedNodeIds.forEach(id => {
-            if (nodes[id]) nodes[id].color = color;
-          });
-          pushHistory();
-          renderAll();
+          const node = getActiveMap().nodes[state.selectedNodeId];
+          if (node) {
+            node.color = color;
+            pushHistory();
+            renderAll();
+          }
           hidePopovers();
         });
         return btn;
@@ -2123,12 +1938,12 @@
         btn.className = 'p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition';
         btn.textContent = emoji;
         btn.addEventListener('click', () => {
-          const nodes = getActiveMap().nodes;
-          state.selectedNodeIds.forEach(id => {
-            if (nodes[id]) nodes[id].emoji = emoji;
-          });
-          pushHistory();
-          renderAll();
+          const node = getActiveMap().nodes[state.selectedNodeId];
+          if (node) {
+            node.emoji = emoji;
+            pushHistory();
+            renderAll();
+          }
           hidePopovers();
         });
         emojiContainer.appendChild(btn);
@@ -2149,23 +1964,6 @@
       // Deshacer / Rehacer
       document.getElementById('btn-undo').addEventListener('click', undo);
       document.getElementById('btn-redo').addEventListener('click', redo);
-
-      // Activar / Desactivar modo selección múltiple
-      document.getElementById('btn-multi-select-mode').addEventListener('click', () => {
-        state.multiSelectMode = !state.multiSelectMode;
-        if (!state.multiSelectMode && state.selectedNodeIds.size > 1) {
-          setSingleSelection(state.selectedNodeId || 'root');
-        } else {
-          updateMultiSelectUI();
-        }
-        renderAll();
-        showToast(
-          state.multiSelectMode
-            ? 'Selección múltiple activa: haz clic o arrastra un cuadro sobre varios nodos'
-            : 'Selección individual restaurada',
-          'box-select'
-        );
-      });
 
       // Menú Auto-organizar
       document.getElementById('btn-layout-menu').addEventListener('click', e => {
@@ -2260,12 +2058,12 @@
 
       document.querySelectorAll('.shape-option').forEach(btn => {
         btn.addEventListener('click', () => {
-          const nodes = getActiveMap().nodes;
-          state.selectedNodeIds.forEach(id => {
-            if (nodes[id]) nodes[id].shape = btn.dataset.shape;
-          });
-          pushHistory();
-          renderAll();
+          const node = getActiveMap().nodes[state.selectedNodeId];
+          if (node) {
+            node.shape = btn.dataset.shape;
+            pushHistory();
+            renderAll();
+          }
           hidePopovers();
         });
       });
@@ -2279,12 +2077,12 @@
       });
 
       document.getElementById('btn-clear-emoji').addEventListener('click', () => {
-        const nodes = getActiveMap().nodes;
-        state.selectedNodeIds.forEach(id => {
-          if (nodes[id]) nodes[id].emoji = '';
-        });
-        pushHistory();
-        renderAll();
+        const node = getActiveMap().nodes[state.selectedNodeId];
+        if (node) {
+          node.emoji = '';
+          pushHistory();
+          renderAll();
+        }
         hidePopovers();
       });
 
@@ -2392,20 +2190,6 @@
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
           e.preventDefault();
           redo();
-          return;
-        }
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
-          e.preventDefault();
-          state.selectedNodeIds = getVisibleNodeIds();
-          updateMultiSelectUI();
-          renderAll();
-          showToast(`${state.selectedNodeIds.size} elementos seleccionados`, 'box-select');
-          return;
-        }
-        if (e.key === 'Escape' && (state.multiSelectMode || state.selectedNodeIds.size > 1)) {
-          state.multiSelectMode = false;
-          setSingleSelection(state.selectedNodeId || 'root');
-          renderAll();
           return;
         }
 
