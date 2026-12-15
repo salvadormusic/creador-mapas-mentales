@@ -158,6 +158,20 @@
             aria-label="Título del mapa mental"
             class="bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 px-2 py-1 rounded-lg font-semibold text-sm sm:text-base text-slate-800 dark:text-slate-100 outline-none border border-transparent focus:border-indigo-500 transition truncate max-w-[140px] sm:max-w-[240px]"
           />
+          <button
+            id="btn-save-map"
+            title="Guardar mapa ahora"
+            class="p-1.5 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 transition shrink-0"
+          >
+            <i data-lucide="save" class="w-4 h-4"></i>
+          </button>
+          <button
+            id="btn-new-map-quick"
+            title="Crear nuevo mapa mental"
+            class="p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 transition shrink-0"
+          >
+            <i data-lucide="file-plus-2" class="w-4 h-4"></i>
+          </button>
           <span id="save-indicator" class="text-[11px] text-slate-400 dark:text-slate-500 hidden md:inline-flex items-center gap-1 shrink-0">
             <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-500"></i> Guardado
           </span>
@@ -474,7 +488,7 @@
           <div>
             <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Crear Nuevo Mapa</h3>
             <div class="grid grid-cols-2 gap-2.5">
-              <button data-template="blank" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 bg-slate-50/50 dark:bg-slate-800/50 text-left transition group">
+              <button type="button" data-template="blank" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 bg-slate-50/50 dark:bg-slate-800/50 text-left transition group">
                 <div class="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-2 group-hover:scale-105 transition">
                   <i data-lucide="plus" class="w-4 h-4"></i>
                 </div>
@@ -482,7 +496,7 @@
                 <div class="text-[11px] text-slate-400">Empezar desde cero</div>
               </button>
 
-              <button data-template="project" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 bg-slate-50/50 dark:bg-slate-800/50 text-left transition group">
+              <button type="button" data-template="project" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 bg-slate-50/50 dark:bg-slate-800/50 text-left transition group">
                 <div class="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-2 group-hover:scale-105 transition">
                   <i data-lucide="rocket" class="w-4 h-4"></i>
                 </div>
@@ -490,7 +504,7 @@
                 <div class="text-[11px] text-slate-400">Fases, tareas y metas</div>
               </button>
 
-              <button data-template="study" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-amber-500 dark:hover:border-amber-500 bg-slate-50/50 dark:bg-slate-800/50 text-left transition group">
+              <button type="button" data-template="study" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-amber-500 dark:hover:border-amber-500 bg-slate-50/50 dark:bg-slate-800/50 text-left transition group">
                 <div class="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-2 group-hover:scale-105 transition">
                   <i data-lucide="book-open" class="w-4 h-4"></i>
                 </div>
@@ -498,7 +512,7 @@
                 <div class="text-[11px] text-slate-400">Temario y conceptos</div>
               </button>
 
-              <button data-template="brainstorm" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-pink-500 dark:hover:border-pink-500 bg-slate-50/50 dark:bg-slate-800/50 text-left transition group">
+              <button type="button" data-template="brainstorm" class="template-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-pink-500 dark:hover:border-pink-500 bg-slate-50/50 dark:bg-slate-800/50 text-left transition group">
                 <div class="w-8 h-8 rounded-lg bg-pink-100 dark:bg-pink-950 text-pink-600 dark:text-pink-400 flex items-center justify-center mb-2 group-hover:scale-105 transition">
                   <i data-lucide="lightbulb" class="w-4 h-4"></i>
                 </div>
@@ -510,14 +524,40 @@
 
           <!-- Lista de Mapas Guardados -->
           <div>
-            <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center justify-between gap-2 mb-3">
               <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Mapas Guardados en Navegador</h3>
-              <span id="saved-maps-count" class="text-xs text-slate-400">0</span>
+              <div class="flex items-center gap-2">
+                <span id="saved-maps-count" class="text-xs text-slate-400">0</span>
+                <button type="button" id="btn-save-current-in-drawer" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center gap-1 transition">
+                  <i data-lucide="save" class="w-3 h-3"></i> Duplicar actual
+                </button>
+              </div>
             </div>
             <div id="saved-maps-list" class="space-y-2"></div>
           </div>
         </div>
       </aside>
+    </div>
+
+    <!-- MODAL DE CONFIRMACIÓN PARA BORRAR MAPA -->
+    <div id="delete-map-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-sm w-full p-5 animate-pop">
+        <div class="flex items-center gap-2.5 text-rose-600 dark:text-rose-400 mb-2">
+          <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0"></i>
+          <h3 class="font-bold text-base text-slate-800 dark:text-slate-100">Borrar mapa mental</h3>
+        </div>
+        <p id="delete-map-message" class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-4">
+          ¿Seguro que quieres eliminar este mapa? Esta acción no se puede deshacer.
+        </p>
+        <div class="flex items-center justify-end gap-2">
+          <button id="btn-cancel-delete-map" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+            Cancelar
+          </button>
+          <button id="btn-confirm-delete-map" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white transition">
+            Sí, borrar mapa
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- MODAL DE ATAJOS Y AYUDA -->
@@ -1714,7 +1754,9 @@
         }
         state.draggingNodeId = null;
         state.wasSelectedBeforeDown = false;
-      }
+      state.inspectorDirty = false;
+      state.pendingDeleteMapId = null;
+    }
 
       state.isPanning = false;
     }
@@ -1826,6 +1868,74 @@
     }
 
     // 12. GESTOR DE MAPAS GUARDADOS Y PLANTILLAS
+    function createNewMapFromTemplate(templateType = 'blank') {
+      saveToStorage();
+      const newMap = createTemplateData(templateType);
+      const count = Object.keys(state.maps).length + 1;
+      if (templateType === 'blank') {
+        newMap.title = `Mapa Mental ${count}`;
+      }
+      state.maps[newMap.id] = newMap;
+      switchActiveMap(newMap.id);
+      renderSavedMapsList();
+      document.getElementById('maps-modal-backdrop').classList.add('hidden');
+      showToast(`Creado: "${newMap.title}"`, 'sparkles');
+    }
+
+    function duplicateMapById(sourceId) {
+      const source = state.maps[sourceId];
+      if (!source) return;
+      saveToStorage();
+      const copyId = 'map_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+      const clonedNodes = JSON.parse(JSON.stringify(source.nodes || {}));
+      const baseTitle = (source.title || 'Mapa Mental').trim();
+      const cloned = {
+        id: copyId,
+        title: `${baseTitle} (copia)`,
+        updatedAt: Date.now(),
+        nodes: clonedNodes
+      };
+      state.maps[copyId] = cloned;
+      switchActiveMap(copyId);
+      renderSavedMapsList();
+      showToast(`Duplicado: "${cloned.title}"`, 'copy');
+    }
+
+    function saveCurrentMapAsCopy() {
+      duplicateMapById(state.activeMapId);
+    }
+
+    function openDeleteMapModal(mapId) {
+      const target = state.maps[mapId];
+      if (!target) return;
+      if (Object.keys(state.maps).length <= 1) {
+        showToast('Debe existir al menos un mapa guardado', 'alert-circle');
+        return;
+      }
+      state.pendingDeleteMapId = mapId;
+      document.getElementById('delete-map-message').textContent =
+        `Se eliminará permanentemente el mapa "${target.title}". Esta acción no se puede deshacer.`;
+      document.getElementById('delete-map-modal').classList.remove('hidden');
+    }
+
+    function executeDeleteMap(mapId) {
+      if (!mapId || !state.maps[mapId]) return;
+      if (Object.keys(state.maps).length <= 1) {
+        showToast('Debe existir al menos un mapa guardado', 'alert-circle');
+        return;
+      }
+      const deletedTitle = state.maps[mapId].title;
+      delete state.maps[mapId];
+      if (state.activeMapId === mapId) {
+        const nextId = Object.keys(state.maps)[0];
+        switchActiveMap(nextId);
+      } else {
+        saveToStorage();
+      }
+      renderSavedMapsList();
+      showToast(`Eliminado "${deletedTitle}"`, 'trash-2');
+    }
+
     function renderSavedMapsList() {
       const listEl = document.getElementById('saved-maps-list');
       const mapsArray = Object.values(state.maps).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -1848,39 +1958,38 @@
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
               <span class="font-semibold text-sm truncate">${m.title}</span>
-              ${isCurrent ? '<span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-indigo-600 text-white">Activo</span>' : ''}
+              ${isCurrent ? '<span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-indigo-600 text-white shrink-0">Activo</span>' : ''}
             </div>
             <div class="text-[11px] text-slate-400 mt-0.5">${nodeCount} nodos · ${dateStr}</div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
-            <button data-delete-map="${m.id}" title="Eliminar mapa" class="p-1.5 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-950 text-slate-400 hover:text-rose-600 transition">
-              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            <button type="button" data-duplicate-map="${m.id}" title="Duplicar mapa" class="p-1.5 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-950 text-slate-400 hover:text-indigo-600 transition">
+              <i data-lucide="copy" class="w-4 h-4 pointer-events-none"></i>
+            </button>
+            <button type="button" data-delete-map="${m.id}" title="Borrar mapa" class="p-1.5 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-950 text-slate-400 hover:text-rose-600 transition">
+              <i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i>
             </button>
           </div>
         `;
 
         item.addEventListener('click', e => {
-          if (e.target.closest('[data-delete-map]')) return;
+          if (e.target.closest('[data-delete-map]') || e.target.closest('[data-duplicate-map]')) return;
           switchActiveMap(m.id);
           document.getElementById('maps-modal-backdrop').classList.add('hidden');
         });
 
+        const dupBtn = item.querySelector('[data-duplicate-map]');
+        dupBtn.addEventListener('click', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          duplicateMapById(m.id);
+        });
+
         const delBtn = item.querySelector('[data-delete-map]');
         delBtn.addEventListener('click', e => {
+          e.preventDefault();
           e.stopPropagation();
-          if (Object.keys(state.maps).length <= 1) {
-            showToast('Debe existir al menos un mapa', 'alert-circle');
-            return;
-          }
-          delete state.maps[m.id];
-          if (state.activeMapId === m.id) {
-            state.activeMapId = Object.keys(state.maps)[0];
-            switchActiveMap(state.activeMapId);
-          } else {
-            saveToStorage();
-          }
-          renderSavedMapsList();
-          showToast('Mapa eliminado', 'trash-2');
+          openDeleteMapModal(m.id);
         });
 
         listEl.appendChild(item);
@@ -1958,6 +2067,42 @@
         if (map) {
           map.title = e.target.value || 'Sin título';
           saveToStorage();
+        }
+      });
+
+      // Guardar mapa explícitamente desde la barra superior o el panel lateral
+      document.getElementById('btn-save-map').addEventListener('click', () => {
+        saveToStorage();
+        renderSavedMapsList();
+        showToast('Mapa guardado', 'save');
+      });
+
+      document.getElementById('btn-new-map-quick').addEventListener('click', () => {
+        createNewMapFromTemplate('blank');
+      });
+
+      document.getElementById('btn-save-current-in-drawer').addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        saveCurrentMapAsCopy();
+      });
+
+      // Modal de confirmación para borrar mapa
+      const deleteMapModal = document.getElementById('delete-map-modal');
+      document.getElementById('btn-cancel-delete-map').addEventListener('click', () => {
+        state.pendingDeleteMapId = null;
+        deleteMapModal.classList.add('hidden');
+      });
+      document.getElementById('btn-confirm-delete-map').addEventListener('click', () => {
+        const idToDelete = state.pendingDeleteMapId;
+        state.pendingDeleteMapId = null;
+        deleteMapModal.classList.add('hidden');
+        if (idToDelete) executeDeleteMap(idToDelete);
+      });
+      deleteMapModal.addEventListener('click', e => {
+        if (e.target === deleteMapModal) {
+          state.pendingDeleteMapId = null;
+          deleteMapModal.classList.add('hidden');
         }
       });
 
@@ -2135,6 +2280,9 @@
 
       // Drawer de Mapas y Plantillas
       const mapsBackdrop = document.getElementById('maps-modal-backdrop');
+      const mapsDrawerEl = document.getElementById('maps-drawer');
+      mapsDrawerEl.addEventListener('click', e => e.stopPropagation());
+
       document.getElementById('btn-maps-drawer').addEventListener('click', () => {
         renderSavedMapsList();
         mapsBackdrop.classList.remove('hidden');
@@ -2147,12 +2295,10 @@
       });
 
       document.querySelectorAll('.template-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const newMap = createTemplateData(btn.dataset.template);
-          state.maps[newMap.id] = newMap;
-          switchActiveMap(newMap.id);
-          mapsBackdrop.classList.add('hidden');
-          showToast(`Creado: ${newMap.title}`, 'sparkles');
+        btn.addEventListener('click', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          createNewMapFromTemplate(btn.dataset.template);
         });
       });
 
