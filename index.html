@@ -78,6 +78,10 @@
     .mind-node.is-selected {
       z-index: 30;
     }
+    .mind-node.is-multi-selected {
+      outline: 2.5px dashed #6366f1;
+      outline-offset: 4px;
+    }
     .mind-node.is-editing {
       z-index: 60;
       cursor: text;
@@ -171,6 +175,15 @@
         </button>
         <button id="btn-redo" title="Rehacer (Ctrl+Y)" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-35 disabled:pointer-events-none transition">
           <i data-lucide="redo-2" class="w-4 h-4"></i>
+        </button>
+
+        <div class="h-4 w-[1px] bg-slate-300 dark:bg-slate-600 mx-0.5"></div>
+
+        <!-- Modo Selección Múltiple -->
+        <button id="btn-multi-select-mode" title="Activar/Desactivar selección múltiple (o usa Shift/Ctrl + Clic)" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition">
+          <i data-lucide="box-select" class="w-3.5 h-3.5 text-indigo-500"></i>
+          <span class="hidden sm:inline">Seleccionar varios</span>
+          <span id="multi-select-badge" class="hidden px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[10px] font-bold">0</span>
         </button>
 
         <div class="h-4 w-[1px] bg-slate-300 dark:bg-slate-600 mx-0.5"></div>
@@ -280,6 +293,9 @@
         <!-- Contenedor HTML para los nodos -->
         <div id="nodes-container"></div>
       </div>
+
+      <!-- Rectángulo visual del lazo de selección -->
+      <div id="selection-box" class="hidden fixed pointer-events-none z-40 border-2 border-indigo-500 bg-indigo-500/15 rounded-lg"></div>
 
       <!-- BARRA DE HERRAMIENTAS CONTEXTUAL FLOTANTE (Al seleccionar un nodo) -->
       <div id="contextual-toolbar" class="hidden fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-floating rounded-2xl px-2.5 py-1.5 flex items-center gap-1 sm:gap-1.5 max-w-[95vw] overflow-x-auto animate-pop">
@@ -400,9 +416,10 @@
 
       <!-- PISTA RÁPIDA EN ESQUINA INFERIOR IZQUIERDA (Desktop) -->
       <div class="hidden lg:flex fixed bottom-4 left-4 z-20 items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-slate-800/70 pointer-events-none">
-        <span>✏️ <strong>Doble clic</strong> o botón lápiz para editar texto</span>
+        <span>✏️ <strong>Doble clic</strong> para editar</span>
         <span>·</span>
         <span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">Tab</kbd> Subtema</span>
+        <span>·</span>
         <span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">Enter</kbd> Hermano</span>
       </div>
     </main>
@@ -617,6 +634,8 @@
       maps: {},
       activeMapId: null,
       selectedNodeId: 'root',
+      selectedNodeIds: new Set(['root']),
+      multiSelectMode: false,
       editingNodeId: null,
       pan: { x: 0, y: 0 },
       zoom: 1,
@@ -626,8 +645,11 @@
       historyIndex: -1,
       isPanning: false,
       panStart: { x: 0, y: 0 },
+      isSelectingBox: false,
+      selectBoxStart: { x: 0, y: 0 },
       draggingNodeId: null,
-      dragOffset: { x: 0, y: 0 },
+      dragStartPointerWorld: { x: 0, y: 0 },
+      dragInitialPositions: {},
       dragMoved: false,
       wasSelectedBeforeDown: false,
       inspectorDirty: false
@@ -640,102 +662,96 @@
     const nodesContainerEl = document.getElementById('nodes-container');
     const ctxToolbarEl = document.getElementById('contextual-toolbar');
 
-    // 3. UTILIDADES
+    // Utilidades generales
     function generateId() {
-      return 'n_' + Math.random().toString(36).substring(2, 9);
+      return 'node_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now().toString(36);
+    }
+
+    function getActiveMap() {
+      return state.maps[state.activeMapId] || null;
     }
 
     function isLightColor(hex) {
       if (!hex || !hex.startsWith('#')) return false;
-      const c = hex.substring(1);
-      const rgb = parseInt(c, 16);
-      const r = (rgb >> 16) & 0xff;
-      const g = (rgb >> 8) & 0xff;
-      const b = (rgb >> 0) & 0xff;
-      const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      return luma > 165;
+      const clean = hex.replace('#', '');
+      const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+      const num = parseInt(full, 16);
+      const r = (num >> 16) & 255;
+      const g = (num >> 8) & 255;
+      const b = num & 255;
+      const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+      return brightness > 165;
     }
 
     function showToast(message, iconName = 'info') {
       const container = document.getElementById('toast-container');
+      if (!container) return;
       const toast = document.createElement('div');
-      toast.className = 'flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/90 dark:bg-slate-100/95 text-white dark:text-slate-900 text-xs font-medium shadow-floating backdrop-blur-md animate-pop';
-      toast.innerHTML = `<i data-lucide="${iconName}" class="w-3.5 h-3.5 text-indigo-400 dark:text-indigo-600"></i><span>${message}</span>`;
+      toast.className = 'flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/95 dark:bg-slate-800/95 text-white text-xs font-medium shadow-floating border border-slate-700/60 animate-pop';
+      toast.innerHTML = `<i data-lucide="${iconName}" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i><span>${message}</span>`;
       container.appendChild(toast);
-      lucide.createIcons({ root: toast });
+      if (window.lucide) lucide.createIcons({ root: toast });
       setTimeout(() => {
         toast.style.opacity = '0';
-        toast.style.transition = 'opacity 0.25s ease';
-        setTimeout(() => toast.remove(), 260);
+        toast.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => toast.remove(), 220);
       }, 2200);
     }
 
-    // 4. PLANTILLAS PREDEFINIDAS
+    // Plantillas y almacenamiento inicial
     function createTemplateData(type = 'blank') {
-      const mapId = 'map_' + Date.now();
+      const id = 'map_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
       if (type === 'project') {
         return {
-          id: mapId,
-          title: 'Lanzamiento de Producto',
+          id,
+          title: 'Plan de Proyecto',
           updatedAt: Date.now(),
           nodes: {
-            root: { id: 'root', parentId: null, text: 'Lanzamiento Web', x: 0, y: 0, color: '#6366f1', shape: 'pill', emoji: '🚀', notes: 'Plan maestro para el lanzamiento del nuevo producto digital.', collapsed: false },
-            n1: { id: 'n1', parentId: 'root', text: 'Investigación', x: -240, y: -110, color: '#06b6d4', shape: 'rounded', emoji: '🔍', notes: 'Entrevistas con 15 usuarios objetivo.', collapsed: false },
-            n1a: { id: 'n1a', parentId: 'n1', text: 'Análisis Competencia', x: -460, y: -155, color: '#06b6d4', shape: 'rounded', emoji: '', notes: '', collapsed: false },
-            n1b: { id: 'n1b', parentId: 'n1', text: 'Público Objetivo', x: -460, y: -65, color: '#06b6d4', shape: 'rounded', emoji: '', notes: '', collapsed: false },
-            n2: { id: 'n2', parentId: 'root', text: 'Diseño UX/UI', x: 240, y: -110, color: '#ec4899', shape: 'rounded', emoji: '🎨', notes: '', collapsed: false },
-            n2a: { id: 'n2a', parentId: 'n2', text: 'Prototipo Interactivo', x: 460, y: -155, color: '#ec4899', shape: 'rounded', emoji: '', notes: '', collapsed: false },
-            n2b: { id: 'n2b', parentId: 'n2', text: 'Sistema de Diseño', x: 460, y: -65, color: '#ec4899', shape: 'rounded', emoji: '', notes: '', collapsed: false },
-            n3: { id: 'n3', parentId: 'root', text: 'Desarrollo', x: 240, y: 110, color: '#10b981', shape: 'rounded', emoji: '⚡', notes: '', collapsed: false },
-            n4: { id: 'n4', parentId: 'root', text: 'Marketing', x: -240, y: 110, color: '#f59e0b', shape: 'rounded', emoji: '📊', notes: '', collapsed: false }
+            root: { id: 'root', parentId: null, text: 'Lanzamiento App', x: 0, y: 0, color: '#6366f1', shape: 'rounded', emoji: '🚀', notes: 'Objetivo principal del trimestre.', collapsed: false },
+            n1: { id: 'n1', parentId: 'root', text: 'Investigación', x: 240, y: -110, color: '#10b981', shape: 'rounded', emoji: '🔍', notes: '', collapsed: false },
+            n2: { id: 'n2', parentId: 'root', text: 'Diseño UX/UI', x: 240, y: 110, color: '#ec4899', shape: 'rounded', emoji: '🎨', notes: '', collapsed: false },
+            n3: { id: 'n3', parentId: 'root', text: 'Desarrollo', x: -240, y: -110, color: '#f59e0b', shape: 'rounded', emoji: '🛠️', notes: '', collapsed: false },
+            n4: { id: 'n4', parentId: 'root', text: 'Marketing', x: -240, y: 110, color: '#06b6d4', shape: 'rounded', emoji: '📣', notes: '', collapsed: false }
           }
         };
       }
       if (type === 'study') {
         return {
-          id: mapId,
-          title: 'Resumen de Estudio',
+          id,
+          title: 'Apuntes de Estudio',
           updatedAt: Date.now(),
           nodes: {
             root: { id: 'root', parentId: null, text: 'Tema Principal', x: 0, y: 0, color: '#f59e0b', shape: 'rounded', emoji: '📚', notes: '', collapsed: false },
-            s1: { id: 's1', parentId: 'root', text: 'Conceptos Clave', x: 230, y: -90, color: '#6366f1', shape: 'rounded', emoji: '💡', notes: '', collapsed: false },
-            s2: { id: 's2', parentId: 'root', text: 'Ejemplos Prácticos', x: 230, y: 90, color: '#10b981', shape: 'rounded', emoji: '✅', notes: '', collapsed: false },
-            s3: { id: 's3', parentId: 'root', text: 'Dudas a Repasar', x: -230, y: 0, color: '#ef4444', shape: 'rounded', emoji: '⚠️', notes: '', collapsed: false }
+            n1: { id: 'n1', parentId: 'root', text: 'Conceptos Clave', x: 240, y: -80, color: '#6366f1', shape: 'rounded', emoji: '🧠', notes: '', collapsed: false },
+            n2: { id: 'n2', parentId: 'root', text: 'Ejemplos Prácticos', x: 240, y: 80, color: '#10b981', shape: 'rounded', emoji: '⚡', notes: '', collapsed: false },
+            n3: { id: 'n3', parentId: 'root', text: 'Preguntas de Repaso', x: -240, y: 0, color: '#ec4899', shape: 'rounded', emoji: '❓', notes: '', collapsed: false }
           }
         };
       }
       if (type === 'brainstorm') {
         return {
-          id: mapId,
+          id,
           title: 'Lluvia de Ideas',
           updatedAt: Date.now(),
           nodes: {
-            root: { id: 'root', parentId: null, text: '¿Cómo mejorar?', x: 0, y: 0, color: '#ec4899', shape: 'ellipse', emoji: '🧠', notes: '', collapsed: false },
-            b1: { id: 'b1', parentId: 'root', text: 'Ideas Rápidas', x: 220, y: -80, color: '#8b5cf6', shape: 'pill', emoji: '⚡', notes: '', collapsed: false },
-            b2: { id: 'b2', parentId: 'root', text: 'Ideas Ambiciosas', x: -220, y: -80, color: '#06b6d4', shape: 'pill', emoji: '🚀', notes: '', collapsed: false },
-            b3: { id: 'b3', parentId: 'root', text: 'Recursos Necesarios', x: 0, y: 150, color: '#10b981', shape: 'rounded', emoji: '🛠️', notes: '', collapsed: false }
+            root: { id: 'root', parentId: null, text: 'Reto Creativo', x: 0, y: 0, color: '#ec4899', shape: 'pill', emoji: '💡', notes: '', collapsed: false },
+            n1: { id: 'n1', parentId: 'root', text: 'Ideas Rápidas', x: 240, y: -80, color: '#8b5cf6', shape: 'rounded', emoji: '🔥', notes: '', collapsed: false },
+            n2: { id: 'n2', parentId: 'root', text: 'Inspiración', x: 240, y: 80, color: '#06b6d4', shape: 'rounded', emoji: '⭐', notes: '', collapsed: false },
+            n3: { id: 'n3', parentId: 'root', text: 'Próximos Pasos', x: -240, y: 0, color: '#10b981', shape: 'rounded', emoji: '✅', notes: '', collapsed: false }
           }
         };
       }
-      // Mapa inicial por defecto / en blanco
       return {
-        id: mapId,
+        id,
         title: 'Mi Mapa Mental',
         updatedAt: Date.now(),
         nodes: {
-          root: { id: 'root', parentId: null, text: 'Idea Central', x: 0, y: 0, color: '#6366f1', shape: 'pill', emoji: '💡', notes: 'Haz doble clic en cualquier nodo para editar su texto o pulsa Tab para añadir un subtema.', collapsed: false },
-          c1: { id: 'c1', parentId: 'root', text: 'Rama Principal 1', x: 235, y: -85, color: '#10b981', shape: 'rounded', emoji: '📌', notes: '', collapsed: false },
-          c1a: { id: 'c1a', parentId: 'c1', text: 'Subtema 1.1', x: 455, y: -125, color: '#10b981', shape: 'rounded', emoji: '', notes: '', collapsed: false },
-          c1b: { id: 'c1b', parentId: 'c1', text: 'Subtema 1.2', x: 455, y: -45, color: '#10b981', shape: 'rounded', emoji: '', notes: '', collapsed: false },
-          c2: { id: 'c2', parentId: 'root', text: 'Rama Principal 2', x: 235, y: 85, color: '#f59e0b', shape: 'rounded', emoji: '⭐', notes: '', collapsed: false },
-          c3: { id: 'c3', parentId: 'root', text: 'Ideas y Notas', x: -235, y: 0, color: '#ec4899', shape: 'rounded', emoji: '🚀', notes: '', collapsed: false }
+          root: { id: 'root', parentId: null, text: 'Idea Central', x: 0, y: 0, color: '#6366f1', shape: 'rounded', emoji: '🧠', notes: '', collapsed: false },
+          n1: { id: 'n1', parentId: 'root', text: 'Rama Principal 1', x: 240, y: -75, color: '#10b981', shape: 'rounded', emoji: '💡', notes: '', collapsed: false },
+          n2: { id: 'n2', parentId: 'root', text: 'Rama Principal 2', x: 240, y: 75, color: '#ec4899', shape: 'rounded', emoji: '🎯', notes: '', collapsed: false },
+          n3: { id: 'n3', parentId: 'root', text: 'Rama Principal 3', x: -240, y: 0, color: '#f59e0b', shape: 'rounded', emoji: '📌', notes: '', collapsed: false }
         }
       };
-    }
-
-    // 5. PERSISTENCIA E HISTORIAL (UNDO / REDO)
-    function getActiveMap() {
-      return state.maps[state.activeMapId];
     }
 
     function loadFromStorage() {
@@ -745,29 +761,23 @@
           state.darkMode = true;
           document.documentElement.classList.add('dark');
         }
-
         const rawMaps = localStorage.getItem(STORAGE_KEY);
-        const savedActiveId = localStorage.getItem(ACTIVE_MAP_KEY);
-
+        const rawActive = localStorage.getItem(ACTIVE_MAP_KEY);
         if (rawMaps) {
-          state.maps = JSON.parse(rawMaps);
-        }
-
-        if (!state.maps || Object.keys(state.maps).length === 0) {
-          const initialMap = createTemplateData('blank');
-          state.maps = { [initialMap.id]: initialMap };
-          state.activeMapId = initialMap.id;
-        } else if (savedActiveId && state.maps[savedActiveId]) {
-          state.activeMapId = savedActiveId;
-        } else {
-          state.activeMapId = Object.keys(state.maps)[0];
+          const parsed = JSON.parse(rawMaps);
+          if (parsed && Object.keys(parsed).length > 0) {
+            state.maps = parsed;
+            state.activeMapId = (rawActive && parsed[rawActive]) ? rawActive : Object.keys(parsed)[0];
+            return;
+          }
         }
       } catch (e) {
-        console.error('Error cargando almacenamiento:', e);
-        const fallback = createTemplateData('blank');
-        state.maps = { [fallback.id]: fallback };
-        state.activeMapId = fallback.id;
+        console.warn('No se pudieron cargar mapas previos:', e);
       }
+      const initialMap = createTemplateData('blank');
+      state.maps[initialMap.id] = initialMap;
+      state.activeMapId = initialMap.id;
+      saveToStorage();
     }
 
     // 11. EXPORTACIÓN (PDF, PNG ALTA CALIDAD, MARKDOWN, JSON)
@@ -900,6 +910,60 @@
       showToast('Imagen PNG descargada', 'image');
     }
 
+    function setSingleSelection(nodeId) {
+      state.selectedNodeId = nodeId;
+      state.selectedNodeIds = nodeId ? new Set([nodeId]) : new Set();
+      updateMultiSelectUI();
+    }
+
+    function toggleNodeInSelection(nodeId) {
+      if (state.selectedNodeIds.has(nodeId)) {
+        if (state.selectedNodeIds.size > 1) {
+          state.selectedNodeIds.delete(nodeId);
+          if (state.selectedNodeId === nodeId) {
+            state.selectedNodeId = Array.from(state.selectedNodeIds)[0];
+          }
+        }
+      } else {
+        state.selectedNodeIds.add(nodeId);
+        state.selectedNodeId = nodeId;
+      }
+      updateMultiSelectUI();
+    }
+
+    function updateMultiSelectUI() {
+      const btn = document.getElementById('btn-multi-select-mode');
+      const badge = document.getElementById('multi-select-badge');
+      if (!btn || !badge) return;
+
+      const count = state.selectedNodeIds.size;
+      if (state.multiSelectMode) {
+        btn.classList.add('bg-indigo-600', 'text-white', 'hover:bg-indigo-700', 'dark:hover:bg-indigo-700');
+        btn.classList.remove('text-slate-700', 'dark:text-slate-200', 'hover:bg-white', 'dark:hover:bg-slate-700');
+        const icon = btn.querySelector('svg');
+        if (icon) icon.classList.remove('text-indigo-500');
+      } else {
+        btn.classList.remove('bg-indigo-600', 'text-white', 'hover:bg-indigo-700', 'dark:hover:bg-indigo-700');
+        btn.classList.add('text-slate-700', 'dark:text-slate-200', 'hover:bg-white', 'dark:hover:bg-slate-700');
+        const icon = btn.querySelector('svg');
+        if (icon) icon.classList.add('text-indigo-500');
+      }
+
+      if (count > 1) {
+        badge.textContent = count;
+        badge.classList.remove('hidden');
+        if (state.multiSelectMode) {
+          badge.classList.replace('bg-indigo-600', 'bg-white');
+          badge.classList.replace('text-white', 'text-indigo-600');
+        } else {
+          badge.classList.replace('bg-white', 'bg-indigo-600');
+          badge.classList.replace('text-indigo-600', 'text-white');
+        }
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
     function exportToPDF() {
       try {
         const { canvas, width, height, title } = renderMapToCanvas();
@@ -1028,8 +1092,11 @@
       state.historyIndex--;
       const map = getActiveMap();
       map.nodes = JSON.parse(state.history[state.historyIndex]);
-      if (!map.nodes[state.selectedNodeId]) {
-        state.selectedNodeId = 'root';
+      if (state.selectedNodeId && !map.nodes[state.selectedNodeId]) {
+        setSingleSelection('root');
+      } else {
+        state.selectedNodeIds = new Set(Array.from(state.selectedNodeIds).filter(id => map.nodes[id]));
+        if (state.selectedNodeIds.size === 0) setSingleSelection('root');
       }
       updateUndoRedoButtons();
       saveToStorage();
@@ -1041,8 +1108,11 @@
       state.historyIndex++;
       const map = getActiveMap();
       map.nodes = JSON.parse(state.history[state.historyIndex]);
-      if (!map.nodes[state.selectedNodeId]) {
-        state.selectedNodeId = 'root';
+      if (state.selectedNodeId && !map.nodes[state.selectedNodeId]) {
+        setSingleSelection('root');
+      } else {
+        state.selectedNodeIds = new Set(Array.from(state.selectedNodeIds).filter(id => map.nodes[id]));
+        if (state.selectedNodeIds.size === 0) setSingleSelection('root');
       }
       updateUndoRedoButtons();
       saveToStorage();
@@ -1128,7 +1198,7 @@
         collapsed: false
       };
 
-      state.selectedNodeId = newId;
+      setSingleSelection(newId);
       pushHistory();
       renderAll();
       startEditingNode(newId);
@@ -1147,29 +1217,33 @@
     }
 
     function deleteNode(nodeId) {
-      if (nodeId === 'root') {
+      const targets = state.selectedNodeIds.size > 1
+        ? Array.from(state.selectedNodeIds).filter(id => id !== 'root')
+        : (nodeId && nodeId !== 'root' ? [nodeId] : []);
+
+      if (targets.length === 0) {
         showToast('No se puede eliminar el nodo central', 'alert-circle');
         return;
       }
       const map = getActiveMap();
-      const target = map.nodes[nodeId];
-      if (!target) return;
+      const firstTarget = map.nodes[targets[0]];
+      const parentId = (firstTarget && firstTarget.parentId && map.nodes[firstTarget.parentId]) ? firstTarget.parentId : 'root';
 
-      const parentId = target.parentId || 'root';
-
-      // Eliminar recursivamente el subárbol
+      // Eliminar recursivamente cada subárbol seleccionado
       function removeSubtree(id) {
+        if (!map.nodes[id]) return;
         const children = getChildren(id, map.nodes);
         children.forEach(c => removeSubtree(c.id));
         delete map.nodes[id];
       }
 
-      removeSubtree(nodeId);
-      state.selectedNodeId = parentId;
+      targets.forEach(id => removeSubtree(id));
+      const fallbackId = map.nodes[parentId] ? parentId : 'root';
+      setSingleSelection(fallbackId);
       state.editingNodeId = null;
       pushHistory();
       renderAll();
-      showToast('Nodo eliminado', 'trash-2');
+      showToast(targets.length > 1 ? `${targets.length} elementos eliminados` : 'Nodo eliminado', 'trash-2');
     }
 
     function toggleCollapse(nodeId) {
@@ -1356,7 +1430,9 @@
         const node = nodes[id];
         if (!node) return;
 
-        const isSelected = state.selectedNodeId === id;
+        const isSelected = state.selectedNodeIds.has(id);
+        const isPrimarySelected = state.selectedNodeId === id;
+        const isMultiGroup = state.selectedNodeIds.size > 1 && isSelected;
         const isRoot = id === 'root';
         const isEditing = state.editingNodeId === id;
         const children = getChildren(id, nodes);
@@ -1374,9 +1450,7 @@
           ? 'px-5 py-3 text-base font-bold min-w-[140px]'
           : 'px-3.5 py-2 text-sm font-medium min-w-[100px]';
 
-        nodeEl.className = `mind-node group flex items-center justify-center gap-1.5 max-w-[270px] text-center select-none ${shapeClass} ${sizeClass} ${isSelected ? 'is-selected' : ''} ${isEditing ? 'is-editing' : ''}`;
-
-        // Colores dinámicos
+        nodeEl.className = `mind-node group flex items-center justify-center gap-1.5 max-w-[270px] text-center select-none ${shapeClass} ${sizeClass} ${isSelected ? 'is-selected' : ''} ${isMultiGroup ? 'is-multi-selected' : ''} ${isEditing ? 'is-editing' : ''}`;
         if (node.shape === 'underline') {
           nodeEl.style.borderBottomColor = node.color;
           nodeEl.style.color = state.darkMode ? '#f1f5f9' : '#1e293b';
@@ -1453,7 +1527,7 @@
         }
 
         // Botón flotante superior con icono de lápiz para editar texto explícitamente
-        if (isSelected && !isEditing) {
+        if (isPrimarySelected && state.selectedNodeIds.size === 1 && !isEditing) {
           const editBtn = document.createElement('button');
           editBtn.title = 'Editar texto del apartado (Doble clic)';
           editBtn.className = 'absolute -top-3.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[10px] font-semibold flex items-center gap-1 shadow-md hover:scale-105 transition';
@@ -1589,7 +1663,7 @@
 
     // 9. EDICIÓN DIRECTA DE TEXTO DEL NODO
     function startEditingNode(nodeId) {
-      state.selectedNodeId = nodeId;
+      setSingleSelection(nodeId);
       state.editingNodeId = nodeId;
       hidePopovers();
       renderAll();
@@ -1621,6 +1695,7 @@
 
     function handleNodePointerDown(e, nodeId) {
       if (state.editingNodeId === nodeId) return;
+      if (e.button !== undefined && e.button !== 0) return;
       e.stopPropagation();
 
       // Si estábamos editando otro nodo, guardar primero
@@ -1630,37 +1705,91 @@
       }
 
       hidePopovers();
-      state.wasSelectedBeforeDown = (state.selectedNodeId === nodeId);
-      state.selectedNodeId = nodeId;
+      const isAdditive = state.multiSelectMode || e.ctrlKey || e.metaKey || e.shiftKey;
+      state.wasSelectedBeforeDown = (state.selectedNodeId === nodeId && state.selectedNodeIds.size === 1 && !isAdditive);
+
+      if (isAdditive) {
+        if (!state.selectedNodeIds.has(nodeId)) {
+          state.selectedNodeIds.add(nodeId);
+        }
+        state.selectedNodeId = nodeId;
+        updateMultiSelectUI();
+      } else if (!state.selectedNodeIds.has(nodeId)) {
+        setSingleSelection(nodeId);
+      } else {
+        state.selectedNodeId = nodeId;
+      }
+
       state.draggingNodeId = nodeId;
       state.dragMoved = false;
 
       const pt = getClientPoint(e);
-      const node = getActiveMap().nodes[nodeId];
-      // Convertir posición de pantalla a coordenadas del mundo
-      const worldX = (pt.x - state.pan.x) / state.zoom;
-      const worldY = (pt.y - state.pan.y) / state.zoom;
-      state.dragOffset = { x: worldX - node.x, y: worldY - node.y };
+      const map = getActiveMap();
+      state.dragStartPointerWorld = {
+        x: (pt.x - state.pan.x) / state.zoom,
+        y: (pt.y - state.pan.y) / state.zoom
+      };
+
+      // Guardar posiciones iniciales de todos los nodos seleccionados para moverlos juntos
+      state.dragInitialPositions = {};
+      state.selectedNodeIds.forEach(id => {
+        if (map.nodes[id]) {
+          state.dragInitialPositions[id] = { x: map.nodes[id].x, y: map.nodes[id].y };
+        }
+      });
 
       renderAll();
-      const nodeDom = nodesContainerEl.querySelector(`[data-id="${nodeId}"]`);
-      if (nodeDom) nodeDom.classList.add('is-dragging');
+      state.selectedNodeIds.forEach(id => {
+        const dom = nodesContainerEl.querySelector(`[data-id="${id}"]`);
+        if (dom) dom.classList.add('is-dragging');
+      });
     }
 
     viewportEl.addEventListener('mousedown', e => {
-      if (e.target !== viewportEl && e.target !== worldEl && e.target !== svgEl) return;
+      if (e.target.closest('.mind-node') || e.target.closest('#contextual-toolbar') || e.target.closest('[id^="popover-"]')) {
+        return;
+      }
+
       hidePopovers();
       if (state.editingNodeId) {
         const activeField = nodesContainerEl.querySelector('textarea, input');
         if (activeField) finishEditingNode(state.editingNodeId, activeField.value);
       }
+
+      // Si está activo el modo selección múltiple o se mantiene Shift, dibujar cuadro de selección
+      if (state.multiSelectMode || e.shiftKey) {
+        state.isSelectingBox = true;
+        state.selectBoxStart = { x: e.clientX, y: e.clientY };
+        const boxEl = document.getElementById('selection-box');
+        boxEl.style.left = `${e.clientX}px`;
+        boxEl.style.top = `${e.clientY}px`;
+        boxEl.style.width = '0px';
+        boxEl.style.height = '0px';
+        boxEl.classList.remove('hidden');
+        return;
+      }
+
       state.isPanning = true;
       state.panStart = { x: e.clientX - state.pan.x, y: e.clientY - state.pan.y };
     });
 
     viewportEl.addEventListener('touchstart', e => {
-      if (e.touches.length === 1 && (e.target === viewportEl || e.target === worldEl || e.target === svgEl)) {
+      if (e.target.closest('.mind-node') || e.target.closest('#contextual-toolbar') || e.target.closest('[id^="popover-"]')) {
+        return;
+      }
+      if (e.touches.length === 1) {
         hidePopovers();
+        if (state.multiSelectMode) {
+          state.isSelectingBox = true;
+          state.selectBoxStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          const boxEl = document.getElementById('selection-box');
+          boxEl.style.left = `${e.touches[0].clientX}px`;
+          boxEl.style.top = `${e.touches[0].clientY}px`;
+          boxEl.style.width = '0px';
+          boxEl.style.height = '0px';
+          boxEl.classList.remove('hidden');
+          return;
+        }
         state.isPanning = true;
         state.panStart = { x: e.touches[0].clientX - state.pan.x, y: e.touches[0].clientY - state.pan.y };
       }
@@ -1673,26 +1802,45 @@
       if (state.draggingNodeId) {
         if (e.cancelable) e.preventDefault();
         const pt = getClientPoint(e);
-        const node = getActiveMap().nodes[state.draggingNodeId];
-        if (!node) return;
+        const map = getActiveMap();
 
-        const newX = (pt.x - state.pan.x) / state.zoom - state.dragOffset.x;
-        const newY = (pt.y - state.pan.y) / state.zoom - state.dragOffset.y;
+        const curWorldX = (pt.x - state.pan.x) / state.zoom;
+        const curWorldY = (pt.y - state.pan.y) / state.zoom;
+        const dx = curWorldX - state.dragStartPointerWorld.x;
+        const dy = curWorldY - state.dragStartPointerWorld.y;
 
-        if (Math.abs(newX - node.x) > 2 || Math.abs(newY - node.y) > 2) {
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
           state.dragMoved = true;
         }
 
-        node.x = newX;
-        node.y = newY;
+        // Desplazar todos los nodos seleccionados manteniendo sus distancias relativas
+        Object.keys(state.dragInitialPositions).forEach(id => {
+          const n = map.nodes[id];
+          const initPos = state.dragInitialPositions[id];
+          if (!n || !initPos) return;
+          n.x = initPos.x + dx;
+          n.y = initPos.y + dy;
+          const dom = nodesContainerEl.querySelector(`[data-id="${id}"]`);
+          if (dom) {
+            dom.style.left = `${n.x}px`;
+            dom.style.top = `${n.y}px`;
+          }
+        });
 
-        // Actualizar posición en vivo sin reconstruir todo el DOM
-        const nodeDom = nodesContainerEl.querySelector(`[data-id="${state.draggingNodeId}"]`);
-        if (nodeDom) {
-          nodeDom.style.left = `${node.x}px`;
-          nodeDom.style.top = `${node.y}px`;
-        }
         renderConnections(getVisibleNodeIds());
+      } else if (state.isSelectingBox) {
+        if (e.cancelable) e.preventDefault();
+        const pt = getClientPoint(e);
+        const left = Math.min(state.selectBoxStart.x, pt.x);
+        const top = Math.min(state.selectBoxStart.y, pt.y);
+        const width = Math.abs(pt.x - state.selectBoxStart.x);
+        const height = Math.abs(pt.y - state.selectBoxStart.y);
+
+        const boxEl = document.getElementById('selection-box');
+        boxEl.style.left = `${left}px`;
+        boxEl.style.top = `${top}px`;
+        boxEl.style.width = `${width}px`;
+        boxEl.style.height = `${height}px`;
       } else if (state.isPanning) {
         const pt = getClientPoint(e);
         state.pan.x = pt.x - state.panStart.x;
@@ -1704,20 +1852,55 @@
     window.addEventListener('mouseup', handlePointerUp);
     window.addEventListener('touchend', handlePointerUp);
 
-    function handlePointerUp() {
+    function handlePointerUp(e) {
       if (state.draggingNodeId) {
         const clickedNodeId = state.draggingNodeId;
-        const nodeDom = nodesContainerEl.querySelector(`[data-id="${clickedNodeId}"]`);
-        if (nodeDom) nodeDom.classList.remove('is-dragging');
+        state.selectedNodeIds.forEach(id => {
+          const dom = nodesContainerEl.querySelector(`[data-id="${id}"]`);
+          if (dom) dom.classList.remove('is-dragging');
+        });
         if (state.dragMoved) {
           pushHistory();
+        } else if (state.multiSelectMode && e && (e.ctrlKey || e.metaKey || e.shiftKey || state.selectedNodeIds.size > 1)) {
+          // Permitir desmarcar un nodo concreto si ya estaba en el grupo y no se movió
+          if (state.selectedNodeIds.has(clickedNodeId) && state.selectedNodeIds.size > 1) {
+            toggleNodeInSelection(clickedNodeId);
+            renderAll();
+          }
         } else if (state.wasSelectedBeforeDown && !state.editingNodeId) {
           // Clic simple sobre un nodo ya seleccionado activa directamente la edición de texto
           startEditingNode(clickedNodeId);
         }
         state.draggingNodeId = null;
+        state.dragInitialPositions = {};
         state.wasSelectedBeforeDown = false;
       }
+
+      if (state.isSelectingBox) {
+        const boxEl = document.getElementById('selection-box');
+        const rect = boxEl.getBoundingClientRect();
+        boxEl.classList.add('hidden');
+        state.isSelectingBox = false;
+
+        if (rect.width > 6 || rect.height > 6) {
+          const captured = new Set();
+          nodesContainerEl.querySelectorAll('.mind-node').forEach(nodeEl => {
+            const nr = nodeEl.getBoundingClientRect();
+            const intersects = !(nr.right < rect.left || nr.left > rect.right || nr.bottom < rect.top || nr.top > rect.bottom);
+            if (intersects) {
+              captured.add(nodeEl.dataset.id);
+            }
+          });
+          if (captured.size > 0) {
+            state.selectedNodeIds = captured;
+            state.selectedNodeId = Array.from(captured)[0];
+            updateMultiSelectUI();
+            renderAll();
+            showToast(`${captured.size} elementos seleccionados`, 'box-select');
+          }
+        }
+      }
+
       state.isPanning = false;
     }
 
@@ -1783,118 +1966,6 @@
       state.pan.x = viewportEl.clientWidth / 2 - midX * state.zoom;
       state.pan.y = viewportEl.clientHeight / 2 - midY * state.zoom;
       updateTransform();
-    }
-
-    // 11. EXPORTACIÓN (PNG ALTA CALIDAD, MARKDOWN, JSON)
-    function exportToPNG() {
-      const map = getActiveMap();
-      const visibleIds = getVisibleNodeIds();
-      const nodes = map.nodes;
-
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      visibleIds.forEach(id => {
-        const n = nodes[id];
-        minX = Math.min(minX, n.x - 160);
-        maxX = Math.max(maxX, n.x + 160);
-        minY = Math.min(minY, n.y - 70);
-        maxY = Math.max(maxY, n.y + 70);
-      });
-
-      const padding = 60;
-      const width = Math.max(600, maxX - minX + padding * 2);
-      const height = Math.max(400, maxY - minY + padding * 2);
-      const scale = 2; // Retina / Alta calidad
-
-      const canvas = document.createElement('canvas');
-      canvas.width = width * scale;
-      canvas.height = height * scale;
-      const ctx = canvas.getContext('2d');
-      ctx.scale(scale, scale);
-
-      // Fondo según tema actual
-      ctx.fillStyle = state.darkMode ? '#0f172a' : '#f8fafc';
-      ctx.fillRect(0, 0, width, height);
-
-      const offsetX = -minX + padding;
-      const offsetY = -minY + padding;
-
-      // 1. Dibujar conexiones Bézier
-      visibleIds.forEach(id => {
-        const node = nodes[id];
-        if (!node.parentId || !visibleIds.has(node.parentId)) return;
-        const parent = nodes[node.parentId];
-
-        const x1 = parent.x + offsetX;
-        const y1 = parent.y + offsetY;
-        const x2 = node.x + offsetX;
-        const y2 = node.y + offsetY;
-        const dx = x2 - x1;
-        const dy = y2 - y1;
-
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        if (Math.abs(dx) >= Math.abs(dy) * 0.7) {
-          const cp = Math.abs(dx) * 0.5;
-          ctx.bezierCurveTo(x1 + (dx >= 0 ? cp : -cp), y1, x2 - (dx >= 0 ? cp : -cp), y2, x2, y2);
-        } else {
-          const cp = Math.abs(dy) * 0.5;
-          ctx.bezierCurveTo(x1, y1 + (dy >= 0 ? cp : -cp), x2, y2 - (dy >= 0 ? cp : -cp), x2, y2);
-        }
-        ctx.strokeStyle = node.color || '#6366f1';
-        ctx.lineWidth = parent.id === 'root' ? 3.5 : 2.5;
-        ctx.stroke();
-      });
-
-      // 2. Dibujar nodos
-      visibleIds.forEach(id => {
-        const node = nodes[id];
-        const isRoot = id === 'root';
-        const label = `${node.emoji ? node.emoji + ' ' : ''}${node.text}`;
-        ctx.font = isRoot ? 'bold 16px Inter, sans-serif' : '500 14px Inter, sans-serif';
-        const metrics = ctx.measureText(label);
-        const boxW = Math.max(isRoot ? 140 : 100, metrics.width + 36);
-        const boxH = isRoot ? 46 : 38;
-        const cx = node.x + offsetX;
-        const cy = node.y + offsetY;
-        const rx = cx - boxW / 2;
-        const ry = cy - boxH / 2;
-        const radius = node.shape === 'pill' ? boxH / 2 : (node.shape === 'ellipse' ? boxH / 2 : 12);
-
-        ctx.beginPath();
-        ctx.roundRect(rx, ry, boxW, boxH, radius);
-
-        if (node.shape === 'underline') {
-          ctx.beginPath();
-          ctx.moveTo(rx, ry + boxH);
-          ctx.lineTo(rx + boxW, ry + boxH);
-          ctx.strokeStyle = node.color;
-          ctx.lineWidth = 3;
-          ctx.stroke();
-          ctx.fillStyle = state.darkMode ? '#f8fafc' : '#1e293b';
-        } else if (isRoot) {
-          ctx.fillStyle = node.color;
-          ctx.fill();
-          ctx.fillStyle = isLightColor(node.color) ? '#0f172a' : '#ffffff';
-        } else {
-          ctx.fillStyle = state.darkMode ? '#1e293b' : '#ffffff';
-          ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = node.color;
-          ctx.stroke();
-          ctx.fillStyle = state.darkMode ? '#f8fafc' : '#1e293b';
-        }
-
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(label, cx, cy);
-      });
-
-      // Descargar imagen
-      const link = document.createElement('a');
-      link.download = `${map.title.toLowerCase().replace(/\s+/g, '-')}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-      showToast('Imagen PNG descargada', 'image');
     }
 
     function exportToMarkdown() {
@@ -2004,7 +2075,7 @@
 
     function switchActiveMap(mapId) {
       state.activeMapId = mapId;
-      state.selectedNodeId = 'root';
+      setSingleSelection('root');
       state.editingNodeId = null;
       state.history = [JSON.stringify(getActiveMap().nodes)];
       state.historyIndex = 0;
@@ -2033,12 +2104,12 @@
         btn.className = 'w-7 h-7 rounded-full border border-black/15 hover:scale-110 transition shadow-xs';
         btn.style.backgroundColor = color;
         btn.addEventListener('click', () => {
-          const node = getActiveMap().nodes[state.selectedNodeId];
-          if (node) {
-            node.color = color;
-            pushHistory();
-            renderAll();
-          }
+          const nodes = getActiveMap().nodes;
+          state.selectedNodeIds.forEach(id => {
+            if (nodes[id]) nodes[id].color = color;
+          });
+          pushHistory();
+          renderAll();
           hidePopovers();
         });
         return btn;
@@ -2052,12 +2123,12 @@
         btn.className = 'p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition';
         btn.textContent = emoji;
         btn.addEventListener('click', () => {
-          const node = getActiveMap().nodes[state.selectedNodeId];
-          if (node) {
-            node.emoji = emoji;
-            pushHistory();
-            renderAll();
-          }
+          const nodes = getActiveMap().nodes;
+          state.selectedNodeIds.forEach(id => {
+            if (nodes[id]) nodes[id].emoji = emoji;
+          });
+          pushHistory();
+          renderAll();
           hidePopovers();
         });
         emojiContainer.appendChild(btn);
@@ -2078,6 +2149,23 @@
       // Deshacer / Rehacer
       document.getElementById('btn-undo').addEventListener('click', undo);
       document.getElementById('btn-redo').addEventListener('click', redo);
+
+      // Activar / Desactivar modo selección múltiple
+      document.getElementById('btn-multi-select-mode').addEventListener('click', () => {
+        state.multiSelectMode = !state.multiSelectMode;
+        if (!state.multiSelectMode && state.selectedNodeIds.size > 1) {
+          setSingleSelection(state.selectedNodeId || 'root');
+        } else {
+          updateMultiSelectUI();
+        }
+        renderAll();
+        showToast(
+          state.multiSelectMode
+            ? 'Selección múltiple activa: haz clic o arrastra un cuadro sobre varios nodos'
+            : 'Selección individual restaurada',
+          'box-select'
+        );
+      });
 
       // Menú Auto-organizar
       document.getElementById('btn-layout-menu').addEventListener('click', e => {
@@ -2172,12 +2260,12 @@
 
       document.querySelectorAll('.shape-option').forEach(btn => {
         btn.addEventListener('click', () => {
-          const node = getActiveMap().nodes[state.selectedNodeId];
-          if (node) {
-            node.shape = btn.dataset.shape;
-            pushHistory();
-            renderAll();
-          }
+          const nodes = getActiveMap().nodes;
+          state.selectedNodeIds.forEach(id => {
+            if (nodes[id]) nodes[id].shape = btn.dataset.shape;
+          });
+          pushHistory();
+          renderAll();
           hidePopovers();
         });
       });
@@ -2191,12 +2279,12 @@
       });
 
       document.getElementById('btn-clear-emoji').addEventListener('click', () => {
-        const node = getActiveMap().nodes[state.selectedNodeId];
-        if (node) {
-          node.emoji = '';
-          pushHistory();
-          renderAll();
-        }
+        const nodes = getActiveMap().nodes;
+        state.selectedNodeIds.forEach(id => {
+          if (nodes[id]) nodes[id].emoji = '';
+        });
+        pushHistory();
+        renderAll();
         hidePopovers();
       });
 
@@ -2304,6 +2392,20 @@
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
           e.preventDefault();
           redo();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+          e.preventDefault();
+          state.selectedNodeIds = getVisibleNodeIds();
+          updateMultiSelectUI();
+          renderAll();
+          showToast(`${state.selectedNodeIds.size} elementos seleccionados`, 'box-select');
+          return;
+        }
+        if (e.key === 'Escape' && (state.multiSelectMode || state.selectedNodeIds.size > 1)) {
+          state.multiSelectMode = false;
+          setSingleSelection(state.selectedNodeId || 'root');
+          renderAll();
           return;
         }
 
